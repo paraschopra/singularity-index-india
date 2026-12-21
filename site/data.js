@@ -8,7 +8,8 @@ window.INDIA_DATA = {
     "hcl",
     "wipro",
     "techm",
-    "itSales"
+    "itSales",
+    "genAIUse"
   ],
   "overdue": [],
   "series": {
