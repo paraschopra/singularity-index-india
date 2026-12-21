@@ -56,4 +56,17 @@ for (const file of ["catalog.js","charts.js"]) {
 }
 assert.ok(!fallback.compare(0).some(line => line.id === "ml"));
 assert.equal(vm.runInContext("byId.get('pushes')?.state",fallback),sandbox.window.INDIA_DATA.series.pushes ? 'failed' : undefined);
+// The reference belongs to GitHub series with coverage on both sides of Q4.
+const { marksQuarter, monthIndex, quarterChange } = sandbox;
+const boundary = monthIndex("2025-12");
+assert.equal(marksQuarter(null, boundary - 12, boundary + 6), true);
+assert.equal(marksQuarter({provider:"github"}, boundary - 3, boundary + 3), true);
+assert.equal(marksQuarter({provider:"github"}, boundary - 3, boundary), false);
+assert.equal(marksQuarter({provider:"github"}, boundary, boundary + 3), false);
+assert.equal(marksQuarter({provider:"ember"}, boundary - 12, boundary + 6), false);
+assert.equal(quarterChange("unknown", "2026-03"), null);
+vm.runInContext('byId.set("example", {data:[{period:"2025-09",value:120},{period:"2025-12",value:90},{period:"2026-03",value:135}]})', sandbox);
+assert.equal(quarterChange("example", "2025-09"), null);
+assert.equal(quarterChange("example", "2025-12"), -25);
+assert.equal(quarterChange("example", "2026-03"), 50);
 console.log("Chart checks passed.");

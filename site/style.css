@@ -89,6 +89,26 @@ h1 em {font-size:.875em;font-weight:500;letter-spacing:-.048em}
 .line-name {font-weight:500}
 .guide {stroke:#c6c8cb;stroke-dasharray:5 4}
 .marker {stroke:#73777b;stroke-dasharray:5 4;stroke-width:1.2}
+.q4-marker {stroke:var(--orange)}
+.quarter-label {fill:#a73f04}
+.quarter-link {
+  position:absolute;top:calc(.8em - 7px);display:flex;align-items:center;gap:.25em;
+  min-height:34px;line-height:1.1;font-family:var(--text);
+  color:#a73f04;background:var(--paper);text-decoration:underline dotted;
+  text-underline-offset:3px;white-space:nowrap;
+}
+.quarter-link:hover {text-decoration-style:solid}
+.plot .quarter-link svg {width:1em;height:1em;stroke:currentColor;fill:none;stroke-width:1.6}
+.quarter-table {font-variant-numeric:tabular-nums}
+.quarter-table caption {text-align:left;margin:.35em 0;color:var(--muted)}
+.quarter-table td,.quarter-table th:not(:first-child) {text-align:right;white-space:nowrap}
+.quarter-table th[scope=row] {font-weight:400}
+.quarter-table tr>:nth-child(3) {font-weight:600;color:#943803}
+@media(max-width:520px) {
+  .quarter-table {font-size:13px}
+  .quarter-table td,.quarter-table th {padding:7px 2px}
+  .quarter-table th:not(:first-child) {white-space:normal}
+}
 .axis,.cross {stroke:#262624;stroke-width:1.1}
 .cross {opacity:.6}
 .launch {paint-order:stroke;stroke:var(--paper);stroke-width:4;stroke-linejoin:round}

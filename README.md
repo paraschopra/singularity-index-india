@@ -8,7 +8,7 @@ The first 18 charts cover AI project activity, research, public model repositori
 
 The overview compares public GitHub activity in India. It shows developers who pushed to projects tagged `nlp`, `automation` and `machine-learning`, alongside the number of public pushes. Each series is divided by its own Q4 2022 reading. The comparison ends at the latest shared quarter. Individual charts show the latest complete period in their own source.
 
-A vertical line marks the [launch of ChatGPT](https://openai.com/index/chatgpt/). The base quarter includes the launch. Weather, adoption of digital infrastructure, platform policies, coverage and business cycles can all shift the indicators. The charts are descriptive and share some underlying data.
+A vertical line marks the [launch of ChatGPT](https://openai.com/index/chatgpt/). The base quarter includes the launch. On GitHub plots, an orange marker identifies the end of Q4 2025. [The linked comparison](https://paraschopra.github.io/singularity-index-india/#q4-2025) calculates each change from the previous calendar quarter using the saved data. We chose the marker after seeing the rise. It is a visual reference, not a causal estimate. The cross-country and topic comparisons use [GitHub’s Q2 2026 data release](https://github.com/github/innovationgraph/tree/db6ccdf6a8938e10a4304447e3e302562fda3e64/data). We matched Indian topics reported in both Q4 2025 and Q1 2026 by exact tag. An unreported tag has no assumed value. Weather, adoption of digital infrastructure, platform policies, coverage and business cycles can all shift the indicators. The charts are descriptive and share some underlying data.
 
 ## Geographic coverage
 

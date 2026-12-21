@@ -327,19 +327,39 @@ function drawDetails() {
   if (node && dialog.open) plot(node, catalog.find(i => i.id === node.dataset.id));
 }
 
+function quarterNote() {
+  const note = $("#quarter-note").content.cloneNode(true);
+  const rows = note.querySelector("tbody");
+  for (const [id, label] of [["nlp","NLP"], ["automation","Automation"], ["ml","ML"], ["pushes","Pushes"]]) {
+    const title = byId.has(id) ? `<a href="#${id}">${label}</a>` : label;
+    const cells = [quarterEnd, "2026-03", "2026-06"].map(period => {
+      const delta = quarterChange(id, period);
+      if (delta === null) return "<td>—</td>";
+      return `<td>${delta < 0 ? "−" : delta > 0 ? "+" : ""}${Math.abs(delta).toFixed(1)}%</td>`;
+    });
+    rows.insertAdjacentHTML("beforeend", `<tr><th scope="row">${title}</th>${cells.join("")}</tr>`);
+  }
+  return note;
+}
+
 function route() {
   hidePreview();
   const id = location.hash.slice(1);
   const item = catalog.find(item => item.id === id);
-  if (!item && id !== "methodology" && id !== "sources") {
+  if (!item && !["methodology", "sources", "q4-2025"].includes(id)) {
     if (dialog.open) {
       dialog.close();
       opener?.focus({preventScroll:true});
     }
     return;
   }
-  $("#dialog-title").textContent = item?.title ?? (id === "sources" ? "Sources" : "Methodology");
-  $("#dialog-body").innerHTML = item ? details(item) : id === "sources" ? sourceList() : $("#method").innerHTML;
+  if (id === "q4-2025") {
+    $("#dialog-title").textContent = "After Q4 2025";
+    $("#dialog-body").replaceChildren(quarterNote());
+  } else {
+    $("#dialog-title").textContent = item?.title ?? (id === "sources" ? "Sources" : "Methodology");
+    $("#dialog-body").innerHTML = item ? details(item) : id === "sources" ? sourceList() : $("#method").innerHTML;
+  }
   if (!dialog.open) {
     opener = document.activeElement;
     dialog.showModal();

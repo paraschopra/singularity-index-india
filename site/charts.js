@@ -75,6 +75,20 @@ function monthIndex(period) {
   return Number(period.slice(0, 4)) * 12 + Number(period.slice(5)) - 1;
 }
 
+// Growth for a specific pair of adjacent quarters, independent of the chart zoom and baseline.
+function quarterChange(id, period) {
+  const points = byId.get(id)?.data || [];
+  const current = points.find(d => d.period === period);
+  const previous = points.find(d => monthIndex(d.period) === monthIndex(period) - 3);
+  return current && previous?.value ? 100 * (current.value / previous.value - 1) : null;
+}
+
+const quarterEnd = "2025-12";
+function marksQuarter(item, start, end) {
+  const at = monthIndex(quarterEnd);
+  return (!item || item.provider === "github") && start < at && at < end;
+}
+
 function plot(container, item, lines) {
   const hero = !item;
   const step = item?.step ?? 3;
@@ -115,12 +129,26 @@ function plot(container, item, lines) {
     rule(a, bottom, a, bottom + 4, "axis");
     textAt(Math.max(size * 1.25, Math.min(width - size * 1.3, a)), height - 2, year, "middle");
   }
+  const quarter = marksQuarter(item, start, end) ? x(monthIndex(quarterEnd)) : null;
   const launch = x(monthIndex("2022-11"));
   if (launch >= left && launch <= right) {
     rule(launch, top, launch, bottom, "marker");
-    const flip = launch + size * 7.6 > right;
+    const flip = launch + size * 7.6 > right ||
+      (quarter !== null && quarter - launch < size * 14);
     textAt(launch + (flip ? -7 : 7), top + size * 1.12, "ChatGPT launch", flip ? "end" : "start",
       `class="launch" font-size="${size * .96}"`);
+  }
+
+  let annotation = "";
+  if (quarter !== null) {
+    rule(quarter, top, quarter, bottom, "marker q4-marker");
+    if (hero || container.classList.contains("expanded")) {
+      annotation = `<a href="#q4-2025" class="quarter-link" style="right:${width - quarter + 6}px;font-size:${size}px"
+        aria-label="What changed after Q4 2025?">Q4 2025 ${icon("info")}</a>`;
+    } else {
+      textAt(quarter - 5, top + size * 1.12, "Q4 2025", "end",
+        `class="launch quarter-label" font-size="${size * .96}"`);
+    }
   }
 
   for (const line of lines) {
@@ -151,10 +179,11 @@ function plot(container, item, lines) {
       `<span style="color:${l.ink}">${l.name} <b>${formatValue(l.data.at(-1).value, unit)}</b></span>`).join("");
   }
   container.innerHTML = `<svg width="${width}" height="${height}" font-size="${size}" aria-hidden="true">
-    ${pieces.join("")}<g class="cursor"></g></svg><div class="tip" role="status" hidden></div>`;
+    ${pieces.join("")}<g class="cursor"></g></svg>${annotation}<div class="tip" role="status" hidden></div>`;
   if (container.hasAttribute("tabindex")) {
     container.setAttribute("role", "group");
-    container.setAttribute("aria-label", summary + ". Use left and right arrows to read values.");
+    const hint = quarter !== null ? " The Q4 2025 marker opens a comparison across quarters." : "";
+    container.setAttribute("aria-label", summary + ". Use left and right arrows to read values." + hint);
   }
   const tip = container.querySelector(".tip");
   const cursor = container.querySelector(".cursor");
@@ -178,6 +207,7 @@ function plot(container, item, lines) {
     cursor.replaceChildren();
   }
   container.onpointermove = container.onpointerdown = event => {
+    if (event.target.closest(".quarter-link")) return hide();
     if (event.pointerType === "touch" && container.closest(".indicator")) return;
     const position = event.clientX - container.getBoundingClientRect().left;
     show(Math.round((position - left) / (right - left) * (values.length - 1)));
