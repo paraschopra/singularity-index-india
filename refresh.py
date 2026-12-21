@@ -1,4 +1,4 @@
-"""Update the static dashboard one indicator at a time, using only the standard library."""
+"""Update the static dashboard one indicator at a time, retaining the previous values on failure."""
 import csv
 import io
 import json
@@ -17,6 +17,8 @@ from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
+
+import research
 
 SITE = Path(__file__).parent / "site"
 OUTPUT = SITE / "data.js"
@@ -82,7 +84,7 @@ class Feeds:
         self.next_trade_request = 0
 
     @cache
-    def fetch(self, url):
+    def fetch(self, url, *, binary=False):
         if url in self.failed_urls:
             raise OSError("Request already failed during this check")
         request = Request(url, headers={
@@ -100,7 +102,8 @@ class Feeds:
                     # A page cap could otherwise masquerade as a drop in the repository count.
                     if 'rel="next"' in response.headers.get("Link", "") and "huggingface.co" in url:
                         raise ValueError("Incomplete Hub listing")
-                    return response.read().decode("utf-8-sig")
+                    data = response.read()
+                    return data if binary else data.decode("utf-8-sig")
             except OSError as error:
                 delay = retry_delay(error)
                 if attempt or delay is None or delay > 60 or time.monotonic() + delay >= self.deadline:
@@ -123,8 +126,9 @@ class Feeds:
         return [r for r in self.rows(EMBER) if r["ISO 3 code"] == "IND"]
 
     @cache
-    def research(self, extra):
-        query = dict(filter="institutions.country_code:IN" + ("," + extra if extra else ""),
+    def research(self, extra, *, worldwide=False):
+        filters = extra if worldwide else "institutions.country_code:IN" + ("," + extra if extra else "")
+        query = dict(filter=filters,
                      group_by="publication_year")
         if os.getenv("OPENALEX_API_KEY"):
             query["api_key"] = os.environ["OPENALEX_API_KEY"]
@@ -224,8 +228,8 @@ class Feeds:
                     yield f"{row['year']}-{3 * int(row['quarter']):02}", int(row[file if source == "github" else "num_pushers"])
         elif source == "openalex":
             counts = self.research(ref)
-            if item.key == "aiShare":
-                total = self.research("")
+            if item.key in {"aiShare", "aiGlobal"}:
+                total = self.research(ref, worldwide=True) if item.key == "aiGlobal" else self.research("")
                 if counts.keys() != total.keys():
                     raise ValueError("Research numerator and denominator years differ")
                 counts = {year: 100 * n / total[year] for year, n in counts.items()}
@@ -286,7 +290,7 @@ def validate(item, pairs, old, today):
         start = date.fromisoformat(period + "-01")
         if start >= today.replace(day=1):
             continue
-        year_end = 3 if item.source in {"it", "firm"} else 12
+        year_end = 3 if item.source in {"it", "firm", "dst"} else 12
         if (item.step == 3 and start.month % 3) or (item.step == 12 and start.month != year_end):
             raise ValueError("Misaligned period")
         month = start.year * 12 + start.month
@@ -321,7 +325,14 @@ def refresh(path=OUTPUT, today=TODAY, indicators=INDICATORS, feeds=None):
         prior = previous.get(key, {})
         old = prior.get("points", {})
         try:
-            points = validate(item, feeds.observations(item, old), old, today)
+            metadata = {}
+            if item.source == "dst":
+                fiscal, metadata = research.read_report(feeds)[item.ref]
+                points = validate(item, fiscal.items(), old, today)
+                if not set(metadata["estimates"]) <= points.keys():
+                    raise ValueError("Unclosed fiscal year in estimates")
+            else:
+                points = validate(item, feeds.observations(item, old), old, today)
         except Exception as error:
             # Error URLs can contain an optional API key. Keep logs to the ID and error type.
             reason = f"HTTP {error.code}" if isinstance(error, HTTPError) else type(error).__name__
@@ -331,10 +342,11 @@ def refresh(path=OUTPUT, today=TODAY, indicators=INDICATORS, feeds=None):
                 series[key] = prior
             continue
 
-        if old == points:
+        same = old == points and prior.get("estimates") == metadata.get("estimates")
+        if same:
             unchanged.append(key)
-        changed = str(today) if old != points else prior.get("changed", prior.get("checked"))
-        series[key] = {"step": item.step, "checked": str(today), "changed": changed, "points": points}
+        changed = str(today) if not same else prior.get("changed", prior.get("checked"))
+        series[key] = {"step": item.step, "checked": str(today), "changed": changed, "points": points, **metadata}
 
     if not series:
         raise RuntimeError("No usable data or saved snapshot")

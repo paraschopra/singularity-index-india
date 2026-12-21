@@ -36,6 +36,8 @@ function formatValue(value, unit, full = false) {
   if (unit === "%") return number(value, full ? 6 : 2) + "%";
   if (unit === "TWh") return number(value, full ? 3 : 1) + " TWh";
   if (unit === "Per 100 people") return number(value, full ? 6 : 2) + " / 100";
+  if (unit === "₹ crore") return full ? "₹" + number(value, 2) + " crore" :
+    "₹" + number(value / 100000, 2) + " lakh cr";
   if (unit === "INR") return "₹" + number(value, full ? 2 : 0);
   if (unit === "Per million") return number(value, full ? 6 : 0) + " / M";
   const prefix = unit === "US$" ? "$" : unit === "PPP $" ? "Int$ " : "";
@@ -108,7 +110,12 @@ const launches = [
   {date:"2025-10-06", label:"Codex launch", key:"codex"},
 ];
 
-function latestLaunch(start, end) {
+// General-purpose AI is the earlier reference for readership, research and work.
+function latestLaunch(start, end, item) {
+  const chat = launches[0];
+  const atChat = eventPosition(chat.date);
+  if (item && ["wiki","openalex","it","naukri","exposure","epfo","plfs","dst"].includes(item.provider)
+      && start <= atChat && atChat <= end) return chat;
   return launches.findLast(event => {
     const at = eventPosition(event.date);
     return at >= start && at <= end;
@@ -132,7 +139,7 @@ function plot(container, item, lines) {
   const labelSize = Math.min(19, Math.max(15, width / 55));
   const right = width - (direct ? Math.ceil(labelSize * 10.6 + 12) : 10);
   const start = monthIndex(values[0].period), end = monthIndex(values.at(-1).period);
-  const event = latestLaunch(start, end);
+  const event = latestLaunch(start, end, item);
   const top = event && !hero ? 26 : 10, bottom = height - size - 13;
   const x = month => left + (month - start) / (end - start) * (right - left);
   const y = value => bottom - (value - base) / (limit - base) * (bottom - top);
@@ -175,7 +182,8 @@ function plot(container, item, lines) {
     if (interactive) {
       const side = leftSide ? "right:" + (width - at + 5) : "left:" + (at + 5);
       const title = label + " · " + event.date;
-      annotation += `<a href="#q4-2025" class="quarter-link ${event.key}-label"
+      const target = event.key === "chatgpt" ? "#chatgpt-launch" : "#q4-2025";
+      annotation += `<a href="${target}" class="quarter-link ${event.key}-label"
         style="${side}px;font-size:${size}px;top:${10 + size * .8 - 14}px"
         title="${title}" aria-label="${title}. View timeline and comparison.">${label} ${icon("info")}</a>`;
     } else {
@@ -185,11 +193,16 @@ function plot(container, item, lines) {
   }
 
   for (const line of lines) {
-    const path = line.data.map(({period, value}, i) => {
-      const move = i === 0 || monthIndex(period) - monthIndex(line.data[i - 1].period) !== step;
-      return (move ? "M" : "L") + x(monthIndex(period)).toFixed(2) + "," + y(value).toFixed(2);
-    }).join(" ");
-    pieces.push(`<path d="${path}" stroke="${line.color}" stroke-width="${hero ? 2.6 : item.lines ? 1.8 : 2}" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`);
+    const firstEstimate = line.data.findIndex(d => d.estimated);
+    const draw = (points, estimated) => {
+      const path = points.map(({period, value}, i) => {
+        const move = i === 0 || monthIndex(period) - monthIndex(points[i - 1].period) !== step;
+        return (move ? "M" : "L") + x(monthIndex(period)).toFixed(2) + "," + y(value).toFixed(2);
+      }).join(" ");
+      pieces.push(`<path d="${path}" ${estimated ? 'stroke-dasharray="4 4" class="estimated"' : ''} stroke="${line.color}" stroke-width="${hero ? 2.6 : item.lines ? 1.8 : 2}" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`);
+    };
+    draw(firstEstimate < 0 ? line.data : line.data.slice(0, firstEstimate), false);
+    if (firstEstimate >= 0) draw(line.data.slice(Math.max(0, firstEstimate - 1)), true);
     const state = hero ? byId.get(line.id).state : item.state;
     const color = hero || item.lines ? line.color : "#e5740b";
     const hollow = state !== "updated";
@@ -208,7 +221,7 @@ function plot(container, item, lines) {
       prev = pos;
     });
   }
-  const summary = lines.map(line => line.name + " " + formatValue(line.data.at(-1).value, unit)).join(", ");
+  const summary = lines.map(line => line.name + " " + formatValue(line.data.at(-1).value, unit) + (line.data.at(-1).estimated ? " estimated" : "")).join(", ");
   if (hero) {
     document.querySelector("#legend").innerHTML = direct ? "" : lines.map(l =>
       `<span style="color:${l.ink}">${l.name} <b>${formatValue(l.data.at(-1).value, unit)}</b></span>`).join("");
@@ -228,7 +241,7 @@ function plot(container, item, lines) {
     const at = x(monthIndex(values[index].period));
     cursor.innerHTML = `<path class="cross" d="M${at} ${top}V${bottom}"/>` +
       lines.map(l => `<circle cx="${at}" cy="${y(l.data[index].value)}" r="4" fill="${l.color}" stroke="white"/>`).join("");
-    tip.innerHTML = `<strong>${periodName(values[index].period, step)}</strong>` +
+    tip.innerHTML = `<strong>${periodName(values[index].period, step)}${values[index].estimated ? " · Estimate" : ""}</strong>` +
       lines.map(l => `<div>${hero || item.lines ? l.name : ""} <b>${formatValue(l.data[index].value, unit, true)}</b></div>`).join("");
     if (hero) {
       tip.insertAdjacentHTML("beforeend", '<p class="comparison-note">Each line compares activity in India with Q4 2022. The first three count developers on tagged public projects. The last counts pushes.</p>');

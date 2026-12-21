@@ -91,4 +91,22 @@ assert.ok(!charts.juniorHiring.data.some(p=>p.period==="2026-11"));
 assert.ok(yScale(32,-42).base<=-42 && yScale(32,-42).limit>=32);
 assert.ok(yScale(-1,-3).limit>=0);
 assert.equal(charts.epfoShare.lines[1].data.at(-1).value.toFixed(2),"26.90");
+const picks = vm.runInContext("sectionItems('AI impact', catalog)", sandbox);
+assert.equal(new Set(picks.map(item => item.id)).size, picks.length);
+assert.ok(picks.every(item => catalog.includes(item)));
+assert.ok(new Set(picks.map(item => item.provider)).size >= 4);
+const local = sandbox.sectionItems("AI impact", catalog.filter(item => item.scope.group === "india"));
+assert.ok(local.every(item => item.scope.group === "india"));
+assert.equal(sandbox.sectionItems("AI impact", []).length,0);
+for (const provider of ["wiki","it","openalex","dst"]) {
+  assert.equal(latestLaunch(monthIndex("2020-01"),monthIndex("2026-06"),{provider}).key, "chatgpt");
+}
+assert.equal(latestLaunch(monthIndex("2020-01"),monthIndex("2026-06"),{provider:"github"}).key, "codex");
+assert.equal(latestLaunch(monthIndex("2024-01"),monthIndex("2026-06"),{provider:"wiki"}).key, "codex");
+const rd = catalog.filter(item => item.provider === "dst");
+for (const item of rd) {
+  assert.ok(item.data.every(d => d.period.endsWith("-03")));
+  const first = item.data.findIndex(d => d.estimated);
+  if (first >= 0) assert.ok(item.data.slice(first).every(d => d.estimated));
+}
 console.log("Chart checks passed.");

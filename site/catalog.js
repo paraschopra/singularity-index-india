@@ -2,6 +2,8 @@ const providers = {
   ...jobProviders,
   github: ["GitHub Innovation Graph", "https://github.com/github/innovationgraph/blob/main/docs/datasheet.md",
     "GitHub covers public activity. It withholds activity figures below 100 developers. The same person can contribute to multiple topics or languages."],
+  dst: ["DST · NSTMIS", "https://www.nstmis-dst.org/RegularPublication.aspx",
+    "India’s Department of Science and Technology publishes fiscal-year figures ending in March. Dashed segments are the department’s estimates based on growth trends across sectors. Revisions to GDP can also change the ratio."],
   openalex: ["OpenAlex", "https://openalex.org/subfields/1702",
     "Works with at least one Indian institutional affiliation, including international collaborations. Title searches can overlap and extend beyond the AI subfield. Recent years change as indexing catches up."],
   hub: ["Hugging Face", "https://huggingface.co/docs/hub/repositories",
@@ -24,9 +26,11 @@ const providers = {
     "Language editions across all countries and access methods. Views include repeat visits and exclude traffic classified as automated."],
 };
 
-const categories = ["All charts", ...new Set(window.INDICATORS.map(row => row[2]))];
+// This is a view of the catalogue. Do not duplicate observations or count highlights twice.
+const impactIds = ["hindi", "torch", "aiHiring", "nlp", "ml", "aiShare", "itSales", "staff", "tcs"];
+const categories = ["All charts", "AI impact", ...new Set(window.INDICATORS.map(row => row[2]))];
 const headings = {
-  Singularity: "Singularity indicators", Research: "Research & invention",
+  "AI impact": "AI impact", Singularity: "Singularity indicators", Research: "Research & invention",
   Software: "Software development", Hardware: "Chips & hardware",
   Energy: "Energy & electrification", Work: "Work & the economy", Society: "Digital life & education",
 };
@@ -48,6 +52,9 @@ function coverageFor(id, source, ref) {
         "GitHub uses the most common location of organisation members. This can differ from the organisation’s legal headquarters.");
       return india("Developers in India",
         "GitHub estimates each developer’s location from their most frequent daily IP location. The project can be based anywhere.");
+    case "dst":
+      return india("India · National R&D",
+        "This covers research across the Indian economy, including government, industry and higher education. The national total does not isolate AI spending.");
     case "openalex":
       return linked("Indian institutional affiliation",
         "Each work counts once if any author lists an Indian institution. International collaborations qualify, even if most authors work abroad.");
@@ -97,6 +104,7 @@ function coverageFor(id, source, ref) {
 
 function entry([id, title, section, source, ref, unit, note]) {
   const scope = coverageFor(id, source, ref);
+  const record = window.INDIA_DATA.series[id];
   const provider = ({topic:"github", language:"github", firm:"it"})[source] || source;
   let url = providers[provider][1];
   if (provider === "github") {
@@ -108,6 +116,8 @@ function entry([id, title, section, source, ref, unit, note]) {
     if (source === "language") {
       note = `Developers in India who pushed to a public repository containing ${ref} during the quarter. Their own contribution could be in any language in that repository.`;
     }
+  } else if (provider === "dst") {
+    url = record?.url || url;
   } else if (provider === "plfs") {
     url = `https://api.mospi.gov.in/api/plfs/getData?indicator_code=${ref}&frequency_code=3&limit=200&page=1`;
   } else if (provider === "openalex") {
@@ -130,8 +140,9 @@ function entry([id, title, section, source, ref, unit, note]) {
   } else if (provider === "it") {
     url += "data/" + (source === "firm" ? "by_firm" : "combined") + ".csv";
   }
-  const record = window.INDIA_DATA.series[id];
-  const data = Object.entries(record?.points || {}).map(([period, value]) => ({period, value}));
+  const data = Object.entries(record?.points || {}).map(([period, value]) => ({
+    period, value, estimated:record.estimates?.includes(period) ?? false
+  }));
   const state = ["failed", "overdue", "unchanged"].find(key => window.INDIA_DATA[key]?.includes(id)) || "updated";
   return {id, title, section, provider, scope, unit, note, url, data, state,
     step: record?.step, checked: record?.checked, changed: record?.changed};
@@ -141,3 +152,11 @@ const registry = window.INDICATORS.map(entry);
 registry.splice(registry.findIndex(item => item.section === "Work"), 0, ...jobCharts.map(makeComparison));
 const catalog = registry.filter(item => item.data.length);
 const byId = new Map(catalog.map(item => [item.id, item]));
+
+function sectionItems(section, results) {
+  if (section === "AI impact") {
+    const matches = new Map(results.map(item => [item.id,item]));
+    return impactIds.map(id => matches.get(id)).filter(Boolean);
+  }
+  return results.filter(item => item.section === section);
+}

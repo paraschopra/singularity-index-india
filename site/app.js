@@ -35,7 +35,7 @@ function freshness(item) {
   return `<p class="freshness">${description[item.state]}<br>Last successful check ${dateLabel(item.checked)} · Last recorded change ${dateLabel(item.changed)}</p>`;
 }
 
-const periodOf = item => periodName(item.data.at(-1).period, item.step);
+const periodOf = item => periodName(item.data.at(-1).period, item.step) + (item.data.at(-1).estimated ? " est." : "");
 
 $("#checked").innerHTML = `Checked ${dateLabel(snapshot.checked)}`;
 const pendingCount = catalog.filter(item => item.lines && needsNote(item)).length + snapshot.failed.length;
@@ -74,7 +74,7 @@ function download(items, name) {
     for (const row of item.lines ? jobRows(item) : item.data) {
       rows.push([item.title, coverageTypes[item.scope.group], item.scope.label, row.label || periodName(row.period, item.step),
         row.period, row.value, item.unit, providers[item.provider][0], row.url || item.url, item.checked,
-        item.changed, statusOf(item),row.name || "",row.denominator || "",row.sample || "",row.note || ""]);
+        item.changed, statusOf(item),row.name || "",row.denominator || "",row.sample || "", row.estimated ? "DST estimate" : row.note || ""]);
     }
   }
   const csv = rows.map(row => row.map(v => '"' + String(v).replaceAll('"', '""') + '"').join(",")).join("\r\n");
@@ -122,8 +122,10 @@ function comparisonReading(item) {
 
 function reading(item) {
   if (item.lines) return comparisonReading(item);
+  const latest = item.data.at(-1);
+  const value = item.id === "rnd" ? latest.value.toFixed(2) + "%" : formatValue(latest.value, item.unit);
   return `<div class="reading">
-    <span class="value">${formatValue(item.data.at(-1).value, item.unit)}</span>
+    <span class="value${item.unit === "₹ crore" ? " rupees" : ""}">${value}</span>
     ${change(item)}<span class="period">${periodOf(item)}</span>
   </div>`;
 }
@@ -141,14 +143,44 @@ function description(item) {
     <div class="preview-source">${providers[item.provider][0]} · ${cadence}<br>${periodName(item.data[0].period, item.step)} – ${periodOf(item)}</div>`;
 }
 
-function card(item) {
+function estimateNote(item) {
+  const estimates = item.data.filter(d => d.estimated);
+  if (!estimates.length) return "";
+  const years = estimates.map(d => periodName(d.period, item.step)).join(", ");
+  return `<small class="estimate-note">Dashed line · ${years} estimated</small>`;
+}
+
+// These labels compare like periods within a series, never across units.
+function impactCaption(item) {
+  const latest = item.data.at(-1);
+  const at = period => item.data.find(d => d.period === period)?.value;
+  const signed = n => (n > 0 ? "+" : n < 0 ? "−" : "") + Math.abs(n).toFixed(1) + "%";
+  if (item.id === "hindi") {
+    const peak = item.data.reduce((a,b) => a.value > b.value ? a : b);
+    return `Peak of ${formatValue(peak.value,item.unit)} views in ${periodName(peak.period,item.step)}`;
+  }
+  if (item.id === "aiShare" && at("2022-12")) {
+    return `AI accounted for ${formatValue(at("2022-12"),"%")} of India-affiliated works in 2022.`;
+  }
+  if (item.provider === "github" && at("2025-12") && latest.period > "2025-12") {
+    return `${(latest.value / at("2025-12")).toFixed(1)}× the ${number(at("2025-12"))} contributors in Q4 2025`;
+  }
+  if (item.provider === "it" && at("2023-03")) {
+    const label = item.id === "itSales" ? "Revenue in US dollars" : "Worldwide headcount";
+    return `${label} since FY2023 · ${signed(100 * (latest.value / at("2023-03") - 1))}`;
+  }
+  return "";
+}
+
+function card(item, section) {
   const status = statusOf(item);
   const label = item.scope.label;
-  const noteId = "note-" + item.id;
+  const noteId = (section === "AI impact" ? "impact-note-" : "note-") + item.id;
   const warning = item.state === "failed" ? "last successful check " + dateLabel(item.checked) :
     item.state === "review" ? "new release to verify" : "awaiting a newer period";
+  const caption = section === "AI impact" ? impactCaption(item) : "";
   const footer = item.lines && !needsNote(item) ? item.provider === "naukri" ? "Oct–Nov 2026 pooled result in details" :
-    item.provider === "epfo" ? "Paused · Apr–Jul 2025 provisional" : "Historical · separate survey design" : "";
+    item.provider === "epfo" ? "Paused · Apr–Jul 2025 provisional" : "Historical · separate survey design" : caption;
   const accessibleValue = item.lines ? item.lines.map(line => line.name + " " + formatValue(line.data.at(-1).value,item.unit)).join(", ") : formatValue(item.data.at(-1).value,item.unit);
   return `<article class="indicator" data-chart="${item.id}">
     <h3>${item.title} ${icon("arrow")}</h3>
@@ -163,6 +195,7 @@ function card(item) {
     <a class="chart-link" href="#${item.id}" aria-describedby="${noteId}" aria-label="${item.title}, ${label}, ${periodOf(item)}, ${accessibleValue}. ${status}. Open chart">
       ${reading(item)}
       <div class="plot" data-id="${item.id}"></div>
+      ${estimateNote(item)}
       ${needsNote(item) ? `<small>${status} · ${warning}</small>` : footer ? `<small class="job-footer">${footer}</small>` : ""}
     </a>
   </article>`;
@@ -251,7 +284,8 @@ function filterIndicators() {
   hidePreview();
   const terms = search.value.toLowerCase().trim().split(/\s+/);
   const results = catalog.filter(item => {
-    if (category && item.section !== categories[category]) return false;
+    if (category && (categories[category] === "AI impact" ? !impactIds.includes(item.id) :
+        item.section !== categories[category])) return false;
     if (coverage.value && coverage.value !== item.scope.group) return false;
     const text = [item.title, item.note, item.lines?.map(l => l.name).join(" "), item.scope.label, coverageTypes[item.scope.group], headings[item.section], providers[item.provider][0]].join(" ").toLowerCase();
     return terms.every(term => term === "ai" ? /\bai\b|artificial intelligence|ai4bharat/.test(text) : text.includes(term));
@@ -266,13 +300,17 @@ function filterIndicators() {
   const key = $(".chart-key");
   const refocus = document.activeElement === coverage;
   grid.innerHTML = categories.slice(1).map((section, i) => {
-    const items = results.filter(item => item.section === section);
+    const impact = section === "AI impact";
+    if (category && categories[category] !== section) return "";
+    if (impact && !category && search.value.trim()) return "";
+    const items = sectionItems(section, results);
     if (!items.length) return "";
-    return `<section class="collection" aria-labelledby="group-${i}">
+    return `<section class="collection${impact ? " impact" : ""}" aria-labelledby="group-${i}">
       <div class="group-heading">
         <h2 id="group-${i}">${headings[section]} <span>${items.length}</span></h2>
+        ${impact ? '<p class="impact-intro">Selected changes in reading, coding and work. These charts alone can’t establish cause.</p>' : ""}
       </div>
-      <div class="chart-grid">${items.map(card).join("")}</div>
+      <div class="chart-grid">${items.map(item => card(item, section)).join("")}</div>
     </section>`;
   }).join("");
   (grid.querySelector(".group-heading") || grid).append(key);
@@ -295,7 +333,7 @@ function revealTop() {
 }
 $("#categories").onclick = event => {
   if (!event.target.matches("button")) return;
-  if (location.hash === "#jobs") history.replaceState(null, "", location.pathname + location.search);
+  if (["#jobs", "#impact"].includes(location.hash)) history.replaceState(null, "", location.pathname + location.search);
   category = Number(event.target.dataset.category);
   filterIndicators();
   revealTop();
@@ -360,13 +398,27 @@ function jobTable(item) {
   </details>`;
 }
 
+function relatedContext(item) {
+  if (item.provider === "dst") {
+    const last = item.data.findLast(d => !d.estimated);
+    return `<p class="context">${last ? `The last observed value was ${formatValue(last.value,item.unit,true)} in ${periodName(last.period, item.step)}. ` : ""}${item.data.some(d => d.estimated) ? "The department projects the dashed portion from sector growth trends. " : ""}This chart follows India’s April–March fiscal years throughout. The <a href="https://api.worldbank.org/v2/country/IND/indicator/GB.XPD.RSDV.GD.ZS?format=json&amp;per_page=100">World Bank series</a> has a different reporting schedule.</p>`;
+  }
+  if (item.id === "aiGlobal") return '<p class="context">The denominator includes <a href="https://api.openalex.org/works?filter=primary_topic.subfield.id:1702&amp;group_by=publication_year">all AI works worldwide</a>. Compare with <a href="#aiShare">AI’s share of Indian research</a>.</p>';
+  if (item.id === "aiShare") return '<p class="context">The denominator includes <a href="https://api.openalex.org/works?filter=institutions.country_code:IN&amp;group_by=publication_year">all India-affiliated works</a>. Compare with <a href="#aiGlobal">India’s share of global AI research</a>.</p>';
+  if (item.id === "tcs") return '<p class="context">TCS is one of five companies in the <a href="#staff">IT workforce</a> chart. Compare that group with <a href="#itSales">the same firms’ revenue</a>.</p>';
+  if (item.id === "itSales") return '<p class="context">Compare <a href="#staff">headcount at the same five firms</a> and <a href="#revenue">revenue per employee</a>. Exchange rates, prices and outsourcing also affect these figures.</p>';
+  return "";
+}
+
 function details(item) {
   const [name, url, description] = providers[item.provider];
   return `<div class="detail-coverage" data-scope="${item.scope.group}">${item.scope.label}</div>
     ${reading(item)}
     <div class="plot expanded" data-id="${item.id}" tabindex="0"></div>
+    ${estimateNote(item)}
     ${item.provider === "naukri" ? jobNotes(item) : ""}
     <p>${item.note}</p>
+    ${relatedContext(item)}
     ${item.lines && item.provider !== "naukri" ? jobNotes(item) : ""}
     <p class="scope-detail">${item.scope.detail}</p>
     <div class="citation">
@@ -384,7 +436,7 @@ function details(item) {
       <table>
         <thead><tr><th>Period</th><th>${item.unit}</th></tr></thead>
         <tbody>${[...item.data].reverse().map(d =>
-          `<tr><td>${periodName(d.period, item.step)}</td><td>${number(d.value,6)}</td></tr>`).join("")}</tbody>
+          `<tr><td>${periodName(d.period, item.step)}${d.estimated ? " · Estimate" : ""}</td><td>${number(d.value,6)}</td></tr>`).join("")}</tbody>
       </table>
     </details>`}`;
 }
@@ -412,24 +464,27 @@ function quarterNote() {
 function route() {
   hidePreview();
   const id = location.hash.slice(1);
-  if (id === "jobs") {
+  if (id === "jobs" || id === "impact") {
     if (dialog.open) dialog.close();
     search.value = "";
     coverage.value = "";
-    category = categories.indexOf("Work");
+    category = categories.indexOf(id === "impact" ? "AI impact" : "Work");
     filterIndicators();
     $(".toolbar").scrollIntoView({block:"start"});
     return;
   }
   const item = catalog.find(item => item.id === id);
-  if (!item && !["methodology", "sources", "q4-2025"].includes(id)) {
+  if (!item && !["methodology", "sources", "q4-2025", "chatgpt-launch"].includes(id)) {
     if (dialog.open) {
       dialog.close();
       opener?.focus({preventScroll:true});
     }
     return;
   }
-  if (id === "q4-2025") {
+  if (id === "chatgpt-launch") {
+    $("#dialog-title").textContent = "ChatGPT launch";
+    $("#dialog-body").innerHTML = $("#chatgpt-note").innerHTML;
+  } else if (id === "q4-2025") {
     $("#dialog-title").textContent = "Coding tools and Q4 2025";
     $("#dialog-body").replaceChildren(quarterNote());
   } else {

@@ -23,18 +23,18 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - name: Fetch closed reporting periods
-        if: github.event_name != 'push'
-        env:
-          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
-        run: python refresh.py
-      - name: Prepare JobSpeak reader
+      - name: Prepare R&D and JobSpeak readers
         if: github.event_name != 'push'
         continue-on-error: true
         timeout-minutes: 2
         run: |
           python -m pip install --disable-pip-version-check --no-cache-dir pypdfium2==5.15.2 Pillow==13.0.0
           command -v tesseract || (sudo apt-get update -qq && sudo apt-get install -y tesseract-ocr)
+      - name: Fetch closed reporting periods
+        if: github.event_name != 'push'
+        env:
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
+        run: python refresh.py
       - name: Check hiring, payroll and survey releases
         if: github.event_name != 'push'
         run: python jobs.py
