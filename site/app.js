@@ -9,21 +9,34 @@ let opener = null;
 const dateLabel = date => new Date(date + "T12:00:00").toLocaleDateString("en-GB",
   {day: "numeric", month: "short", year: "numeric"});
 const icon = name => `<svg aria-hidden="true"><use href="#${name}"/></svg>`;
-const retained = item => snapshot.retained.includes(item.id);
+const statusLabels = {failed: "Saved data", overdue: "Overdue", unchanged: "No new data", updated: "Updated"};
+const needsNote = item => item.state === "failed" || item.state === "overdue";
+const statusOf = item => statusLabels[item.state];
+
+function freshness(item) {
+  const description = {
+    failed: "The last check failed. We kept the saved readings and will try again next week.",
+    overdue: "The feed responded, but the latest reporting period is older than expected.",
+    unchanged: "No new data since the previous check.",
+    updated: "New or revised readings were recorded."
+  };
+  return `<p class="freshness">${description[item.state]}<br>Last successful check ${dateLabel(item.checked)} · Last recorded change ${dateLabel(item.changed)}</p>`;
+}
+
 const periodOf = item => periodName(item.data.at(-1).period, item.step);
 
 $("#checked").innerHTML = `Checked ${dateLabel(snapshot.checked)}`;
 if (snapshot.failed.length) {
   $("#checked").classList.add("warning");
-  $("#checked").innerHTML += ' · <a href="#sources">Partial update</a>';
+  $("#checked").innerHTML += ' · <a href="#sources">Saved data</a>';
 }
 
 function download(items, name) {
-  const rows = [["Indicator", "Reporting period", "Period ending month", "Value", "Unit", "Source", "URL", "Checked"]];
+  const rows = [["Indicator", "Reporting period", "Period ending month", "Value", "Unit", "Source", "URL", "Last successful check", "Last change", "Status"]];
   for (const item of items) {
     for (const {period, value} of item.data) {
       rows.push([item.title, periodName(period, item.step), period, value, item.unit,
-        providers[item.provider][0], item.url, item.checked]);
+        providers[item.provider][0], item.url, item.checked, item.changed, statusOf(item)]);
     }
   }
   const csv = rows.map(row => row.map(v => '"' + String(v).replaceAll('"', '""') + '"').join(",")).join("\r\n");
@@ -37,7 +50,19 @@ $("#download-all").onclick = () => download(catalog, "singularity-index-india");
 
 function drawComparison() {
   const lines = compare(years);
-  $("#through").textContent =  "through " + periodName(lines[0].data.at(-1).period, 3);
+  if (!lines.length) {
+    $(".comparison").hidden = true;
+    return;
+  }
+  const missing = featured.filter(([id]) => !byId.has(id));
+  const stale = lines.filter(line => needsNote(byId.get(line.id)));
+  const warning = $("#comparison-status");
+  warning.hidden = !missing.length && !stale.length;
+  warning.textContent = [
+    missing.length && "Unavailable this week — " + missing.map(line => line[1]).join(", "),
+    stale.length && "Using older data for " + stale.map(line => line.name).join(", ")
+  ].filter(Boolean).join(" · ");
+  $("#through").textContent = "through " + periodName(lines[0].data.at(-1).period, 3);
   plot($("#overview"), null, lines);
 }
 $("#range").onclick = event => {
@@ -56,38 +81,60 @@ function reading(item) {
 
 function drawCards() {
   for (const node of grid.querySelectorAll(".plot")) {
-    plot(node, catalog.find(item => item.id === node.dataset.id));
+    plot(node, byId.get(node.dataset.id));
   }
+}
+
+function card(item) {
+  const name = statusOf(item);
+  return `<a class="indicator" href="#${item.id}" aria-label="${item.title}, ${periodOf(item)}, ${formatValue(item.data.at(-1).value, item.unit)}. ${name}. Open chart">
+    <h3>${item.title} ${icon("arrow")}</h3>
+    ${reading(item)}
+    <div class="plot" data-id="${item.id}"></div>
+    ${needsNote(item) ? `<small>${name} · ${item.state === "failed" ? "last successful check " + dateLabel(item.checked) : "awaiting a newer period"}</small>` : ""}
+  </a>`;
 }
 
 function filterIndicators() {
   const terms = search.value.toLowerCase().trim().split(/\s+/);
   const results = catalog.filter(item => {
-    if (category && item.category !== category) return false;
-    const text = [item.title, item.note, categories[item.category], providers[item.provider][0]].join(" ").toLowerCase();
+    if (category && item.section !== categories[category]) return false;
+    const text = [item.title, item.note, headings[item.section], providers[item.provider][0]].join(" ").toLowerCase();
     return terms.every(term => text.includes(term));
   });
   for (const button of $("#categories").children) {
     button.setAttribute("aria-pressed", Number(button.dataset.category) === category);
   }
-  $("#results").textContent = results.length + " indicators";
+  $("#results").textContent = results.length + " charts";
   $("#empty").hidden = results.length !== 0;
-  grid.innerHTML = results.map(item => `
-    <a class="indicator" href="#${item.id}" aria-label="${item.title}, ${periodOf(item)}, ${formatValue(item.data.at(-1).value, item.unit)}. Open chart">
-      <h2>${item.title} ${icon("arrow")}</h2>
-      ${reading(item)}
-      <div class="plot" data-id="${item.id}"></div>
-      ${retained(item) ? '<small>Update failed · last checked ' + dateLabel(item.checked) + '</small>' : ''}
-    </a>`).join("");
+  const key = $(".chart-key");
+  grid.innerHTML = categories.slice(1).map((section, i) => {
+    const items = results.filter(item => item.section === section);
+    if (!items.length) return "";
+    return `<section class="collection" aria-labelledby="group-${i}">
+      <div class="group-heading">
+        <h2 id="group-${i}">${headings[section]} <span>${items.length}</span></h2>
+      </div>
+      <div class="chart-grid">${items.map(card).join("")}</div>
+    </section>`;
+  }).join("");
+  (grid.querySelector(".group-heading") || grid).append(key);
+  key.hidden = !results.length;
   drawCards();
 }
 
-$("#categories").innerHTML = categories.map((name,i) => `<button data-category="${i}">${name}</button>`).join("");
+$("#categories").innerHTML = categories.map((name,i) =>
+  `<button data-category="${i}">${i ? name : "All " + catalog.length}</button>`).join("");
+function revealTop() {
+  const bar = $(".toolbar");
+  const offset = grid.getBoundingClientRect().top - bar.offsetHeight;
+  if (offset < 0) window.scrollBy(0, offset);
+}
 $("#categories").onclick = event => {
   if (!event.target.matches("button")) return;
   category = Number(event.target.dataset.category);
   filterIndicators();
-  event.target.scrollIntoView({block: "nearest", inline: "nearest"});
+  revealTop();
 };
 $(".search").onclick = event => {
   if (event.target.matches(".clear-search")) {
@@ -96,7 +143,7 @@ $(".search").onclick = event => {
     event.target.blur();
   } else search.focus();
 };
-search.oninput = filterIndicators;
+search.oninput = () => { filterIndicators(); revealTop(); };
 $("#empty button").onclick = () => {
   search.value = "";
   category = 0;
@@ -118,15 +165,18 @@ document.addEventListener("keydown", event => {
 });
 
 function sourceList() {
-  return Object.entries(providers).map(([key,[name, url, description]]) => {
+  const missing = registry.filter(item => !item.data.length);
+  const notice = missing.length ? `<p>Awaiting the first reading for ${missing.map(i => i.title).join(", ")}. We retry every week.</p>` : "";
+  return notice + Object.entries(providers).map(([key,[name, url, description]]) => {
     const items = catalog.filter(item => item.provider === key);
+    if (!items.length) return "";
     return `<section class="source">
       <h3><a href="${url}">${name} ${icon("arrow")}</a></h3>
       <p>${description}</p>
       ${items.map(item => `<a class="source-row" href="#${item.id}">
-        <span>${item.title}${retained(item) ? " · update failed" : ""}</span><span>${periodOf(item)}</span>
+        <span>${item.title}${needsNote(item) ? " · " + statusOf(item) : ""}</span><span>${periodOf(item)}</span>
       </a>`).join("")}
-      <small>Checked ${dateLabel(items.map(i => i.checked).sort()[0])}</small>
+
     </section>`;
   }).join("") + '<a href="https://github.com/paraschopra/singularity-index-india/blob/main/SOURCES.md">More sources under consideration</a>';
 }
@@ -138,9 +188,10 @@ function details(item) {
     <p>${item.note}</p>
     <div class="citation">
       <a href="${item.url}">${name} ${icon("arrow")}</a>
-      <span>${retained(item) ? "Update failed · last checked" : "Checked"} ${dateLabel(item.checked)}</span>
+      <span>${statusOf(item)}</span>
     </div>
     <p class="context">${description} ${item.url !== url ? '<a href="' + url + '">Source notes</a>' : ""}</p>
+    ${freshness(item)}
     <div class="detail-actions">
       <button id="csv">${icon("download")} Download CSV</button>
       <a href="#sources">All sources</a>

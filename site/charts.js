@@ -1,24 +1,13 @@
 const featured = [
-  ["ml", "ML contributors", "#e86900", "#bd4d00"],
-  ["pushes", "GitHub pushes", "#0a214e", "#0a214e"],
-  ["solar", "Solar power", "#13732d", "#076423"],
-  ["demand", "Power demand", "#527fa5", "#37698e"],
+  ["nlp", "NLP contributors", "#e86900", "#bd4d00"],
+  ["automation", "Automation", "#0a214e", "#0a214e"],
+  ["ml", "ML contributors", "#13732d", "#076423"],
+  ["pushes", "GitHub pushes", "#527fa5", "#37698e"],
 ];
 
-function quarterData(item) {
-  if (item.step === 3) return item.data;
-  const result = [];
-  item.data.forEach(({period, value}, i, data) => {
-    if (i >= 2 && Number(period.slice(5)) % 3 === 0) {
-      result.push({period, value: data[i - 2].value + data[i - 1].value + value});
-    }
-  });
-  return result;
-}
-
 function compare(years) {
-  const lines = featured.map(([id, name, color, ink]) => {
-    const data = quarterData(catalog.find(item => item.id === id));
+  const lines = featured.filter(([id]) => byId.has(id)).map(([id, name, color, ink]) => {
+    const data = byId.get(id).data;
     const base = data.find(d => d.period === "2022-12").value;
     return {id, name, color, ink, data: data.map(d => ({period: d.period, value: d.value / base}))};
   });
@@ -46,6 +35,8 @@ function formatValue(value, unit, full = false) {
   if (unit === "%") return number(value, full ? 6 : 2) + "%";
   if (unit === "TWh") return number(value, full ? 3 : 1) + " TWh";
   if (unit === "Per 100 people") return number(value, full ? 6 : 2) + " / 100";
+  if (unit === "INR") return "₹" + number(value, full ? 2 : 0);
+  if (unit === "Per million") return number(value, full ? 6 : 0) + " / M";
   const prefix = unit === "US$" ? "$" : unit === "PPP $" ? "Int$ " : "";
   if (!full && value >= 1e6) {
     const [scale, suffix] = value >= 1e9 ? [1e9, "B"] : [1e6, "M"];
@@ -56,7 +47,8 @@ function formatValue(value, unit, full = false) {
 
 function change(item) {
   const value = item.data.at(-1).value;
-  const previous = item.data.at(-1 - 12 / item.step)?.value;
+  const latest = monthIndex(item.data.at(-1).period);
+  const previous = item.data.find(d => monthIndex(d.period) === latest - 12)?.value;
   if (!previous) return "";
   const pp = item.unit === "%";
   const diff = pp ? value - previous : (value / previous - 1) * 100;
@@ -98,7 +90,7 @@ function plot(container, item, lines) {
   const left = Math.ceil(Math.max(...labels.map(l => l.length)) * size * .56 + 12);
   const direct = hero && width >= 680;
   const labelSize = Math.min(19, Math.max(15, width / 55));
-  const right = width - (direct ? Math.ceil(labelSize * 10.2 + 12) : 10);
+  const right = width - (direct ? Math.ceil(labelSize * 10.6 + 12) : 10);
   const top = 10, bottom = height - size - 13;
   const start = monthIndex(values[0].period), end = monthIndex(values.at(-1).period);
   const x = month => left + (month - start) / (end - start) * (right - left);
@@ -135,7 +127,10 @@ function plot(container, item, lines) {
     const path = line.data.map(({period, value}) =>
       x(monthIndex(period)).toFixed(2) + "," + y(value).toFixed(2)).join(" ");
     pieces.push(`<polyline points="${path}" stroke="${line.color}" stroke-width="${hero ? 2.6 : 2}" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`);
-    pieces.push(`<circle cx="${right}" cy="${y(line.data.at(-1).value)}" r="${hero ? 5.8 : 5}" fill="${hero ? line.color : '#fa8500'}" stroke="var(--paper)" stroke-width="1.4"/>`);
+    const state = hero ? byId.get(line.id).state : item.state;
+    const color = hero ? line.color : "#e5740b";
+    const hollow = state !== "updated";
+    pieces.push(`<circle cx="${right}" cy="${y(line.data.at(-1).value)}" r="${hero ? 5 : 4.3}" fill="${hollow ? 'var(--paper)' : color}" stroke="${hollow ? color : 'var(--paper)'}" stroke-width="${hollow ? 2 : 1.4}"/>`);
   }
   // Reserve a line of space for each end label, even if series converge.
   if (direct) {

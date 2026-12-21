@@ -1,4 +1,4 @@
-"""Refresh the static India time series. Only the standard library is needed."""
+"""Update the static dashboard one indicator at a time, using only the standard library."""
 import csv
 import io
 import json
@@ -6,200 +6,294 @@ import math
 import os
 import sys
 import time
+from collections import Counter
 from datetime import date, datetime, timedelta
+from functools import cache
 from pathlib import Path
+from typing import NamedTuple
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
-OUTPUT = Path(__file__).parent / "site" / "data.js"
+SITE = Path(__file__).parent / "site"
+OUTPUT = SITE / "data.js"
 PREFIX = "window.INDIA_DATA = "
 TODAY = datetime.now(ZoneInfo("Asia/Kolkata")).date()
 
 GITHUB = "https://raw.githubusercontent.com/github/innovationgraph/main/data/"
 EMBER = "https://files.ember-energy.org/public-downloads/generation/outputs/release_generation_monthly_global.csv"
-OPENALEX = "https://api.openalex.org/works"
 PAYMENTS = "https://bharat.digital/data/upi-daily.csv"
-IT = "https://fastnusgroup.com/research/indian-it-hiring-headcount/data/combined.csv"
-WIKI = "https://wikimedia.org/api/rest_v1/metrics/pageviews/aggregate/hi.wikipedia.org/all-access/user/monthly"
-BANK = {
-    "patents": "IP.PAT.RESD",
-    "ict": "BX.GSR.CCIS.CD",
-    "tech": "TX.VAL.TECH.CD",
-    "productivity": "SL.GDP.PCAP.EM.KD",
-    "youth": "SL.UEM.1524.ZS",
-    "internet": "IT.NET.USER.ZS",
-    "broadband": "IT.NET.BBND.P2",
-}
-PERCENT = {"aiShare", "clean", "youth", "internet"}
+IT = "https://fastnusgroup.com/research/indian-it-hiring-headcount/data/"
+WIKI = "https://wikimedia.org/api/rest_v1/metrics/pageviews/aggregate"
+TRADE = "https://comtradeapi.un.org/public/v1/preview/C/A/HS"
+QUARTERLY = {"topic", "language", "github", "hub"}
+MONTHLY = {"npci", "wiki", "ember"}
+OVERVIEW = {"ml", "nlp", "automation", "pushes"}
 
 
-def fetch(url):
-    request = Request(url, headers={"User-Agent": "SingularityIndexIndia/1.0 (weekly public statistics refresh)"})
-    for attempt in range(3):
-        try:
-            with urlopen(request, timeout=45) as response:
-                return response.read().decode("utf-8-sig")
-        except OSError:
-            if attempt == 2:
-                raise
-            time.sleep(2 ** (attempt + 1))
+class Indicator(NamedTuple):
+    key: str
+    title: str
+    section: str
+    source: str
+    ref: str
+    unit: str
+    note: str
+
+    @property
+    def step(self):
+        if self.source in MONTHLY:
+            return 1
+        return 3 if self.source in QUARTERLY else 12
 
 
-def rows(url):
-    return csv.DictReader(io.StringIO(fetch(url)))
+def read_js(path, prefix):
+    return json.loads(path.read_text(encoding="utf-8").removeprefix(prefix).rstrip(";\n"))
 
 
-def github():
-    result = {"ml": [], "llm": [], "pushes": [], "developers": [], "repos": []}
-    for file, key in [("topics", None), ("git_pushes", "pushes"),
-                      ("developers", "developers"), ("repositories", "repos")]:
-        for row in rows(GITHUB + file + ".csv"):
-            if row["iso2_code"] != "IN":
-                continue
-            target = key or {"machine-learning": "ml", "llm": "llm"}.get(row["topic"])
-            if target:
-                month = 3 * int(row["quarter"])
-                result[target].append((f"{row['year']}-{month:02}", int(row[file if key else "num_pushers"])))
-    return result
+INDICATORS = [Indicator(*row) for row in read_js(SITE / "indicators.js", "window.INDICATORS = ")]
+TRADE_CODES = ",".join(i.ref for i in INDICATORS if i.source == "trade")
 
 
-def energy():
-    result = {"solar": [], "demand": [], "clean": []}
-    for row in rows(EMBER):
-        if row["ISO 3 code"] != "IND":
-            continue
-        key = {"Solar": "solar", "Demand": "demand", "Clean": "clean"}.get(row["Electricity source"])
-        if key:
-            column = "Share of generation (%)" if key == "clean" else "Generation (TWh)"
-            result[key].append((row["Date"][:7], float(row[column])))
-    return result
+class Feeds:
+    """Responses (including network failures) are shared only within this run."""
 
+    def __init__(self, today, seconds=540):
+        self.today = today
+        self.deadline = time.monotonic() + seconds
+        self.failed_urls = set()
 
-def research():
-    def counts(extra=""):
-        query = dict(filter="institutions.country_code:IN" + extra, group_by="publication_year")
+    @cache
+    def fetch(self, url):
+        if url in self.failed_urls:
+            raise OSError("Request already failed during this check")
+        request = Request(url, headers={
+            "User-Agent": "SingularityIndexIndia/1.0 (https://github.com/paraschopra/singularity-index-india)"
+        })
+        for attempt in range(2):
+            remaining = self.deadline - time.monotonic()
+            if remaining < 1:
+                raise TimeoutError("Refresh budget exhausted")
+            try:
+                with urlopen(request, timeout=min(22, remaining)) as response:
+                    # A page cap could otherwise masquerade as a drop in the repository count.
+                    if 'rel="next"' in response.headers.get("Link", "") and "huggingface.co" in url:
+                        raise ValueError("Incomplete Hub listing")
+                    return response.read().decode("utf-8-sig")
+            except OSError as error:
+                if attempt or isinstance(error, HTTPError) and error.code < 500:
+                    self.failed_urls.add(url)
+                    raise
+                time.sleep(2)
+
+    def rows(self, url):
+        return csv.DictReader(io.StringIO(self.fetch(url)))
+
+    @cache
+    def github(self, file):
+        return [r for r in self.rows(GITHUB + file + ".csv") if r["iso2_code"] == "IN"]
+
+    @cache
+    def energy(self):
+        return [r for r in self.rows(EMBER) if r["ISO 3 code"] == "IND"]
+
+    @cache
+    def research(self, extra):
+        query = dict(filter="institutions.country_code:IN" + ("," + extra if extra else ""),
+                     group_by="publication_year")
         if os.getenv("OPENALEX_API_KEY"):
             query["api_key"] = os.environ["OPENALEX_API_KEY"]
-        payload = json.loads(fetch(OPENALEX + "?" + urlencode(query, safe=",:")))
-        return {x["key"] + "-12": x["count"] for x in payload["group_by"]
-                if "2010" <= x["key"] < str(TODAY.year)}
+        payload = json.loads(self.fetch("https://api.openalex.org/works?" + urlencode(query, safe=",:")))
+        start = 2014 if extra == 'title.search:"quantum computing"' else 2010
+        years = {}
+        for row in payload["group_by"]:
+            year = int(row["key"])
+            if start <= year < self.today.year:
+                if year in years:
+                    raise ValueError("Duplicate research year")
+                years[year] = row["count"]
+        return years
 
-    ai = counts(",primary_topic.subfield.id:1702")
-    total = counts()
-    return {"aiWorks": ai.items(), "aiShare": [(k, 100 * v / total[k]) for k, v in ai.items()]}
+    def hub(self, ref):
+        kind, author = ref.split("/")
+        url = f"https://huggingface.co/api/{kind}?author={author}&limit=1000&expand%5B%5D=createdAt"
+        repos = json.loads(self.fetch(url))
+        if not repos or len(repos) >= 1000 or len({r["id"] for r in repos}) != len(repos):
+            raise ValueError("Incomplete or duplicate Hub records")
+        created = Counter()
+        for row in repos:
+            if row["id"].split("/")[0].lower() != author:
+                raise ValueError("Unexpected Hub author")
+            day = date.fromisoformat(row["createdAt"][:10])
+            created[day.year * 4 + (day.month - 1) // 3] += 1
+        count = 0
+        for quarter in range(min(created), self.today.year * 4 + (self.today.month - 1) // 3):
+            count += created[quarter]
+            yield f"{quarter // 4}-{3 * (quarter % 4 + 1):02}", count
+
+    @cache
+    def trade_year(self, year):
+        url = (f"{TRADE}?period={year}&cmdCode={TRADE_CODES}&flowCode=M&reporterCode=699"
+               "&partnerCode=0&partner2Code=0&customsCode=C00&motCode=0")
+        payload = json.loads(self.fetch(url))
+        if payload.get("error") or payload["count"] != len(payload["data"]):
+            raise ValueError("Incomplete Comtrade results")
+        return payload["data"]
+
+    def trade(self, ref, old):
+        # Preview accepts one year per call. Recheck the last two reported years and any newer years.
+        start = max(2011, int(max(old)[:4]) - 1) if old else 2011
+        for period, value in old.items():
+            if int(period[:4]) < start:
+                yield period, value
+        for year in range(start, self.today.year):
+            rows = self.trade_year(year)
+            if not rows:
+                continue
+            records = [r for r in rows if r["cmdCode"] == ref]
+            if len(records) != 1:
+                raise ValueError("Missing or duplicate customs code")
+            r = records[0]
+            if (r["reporterCode"], r["flowCode"], r["partnerCode"], r["refYear"]) != (699, "M", 0, year):
+                raise ValueError("Wrong trade series")
+            yield f"{year}-12", r["primaryValue"]
+
+    def observations(self, item, old):
+        source, ref = item.source, item.ref
+        if source in {"github", "language", "topic"}:
+            file = ref if source == "github" else source + "s"
+            for row in self.github(file):
+                if source == "github" or row[source] == ref:
+                    yield f"{row['year']}-{3 * int(row['quarter']):02}", int(row[file if source == "github" else "num_pushers"])
+        elif source == "openalex":
+            counts = self.research(ref)
+            if item.key == "aiShare":
+                total = self.research("")
+                if counts.keys() != total.keys():
+                    raise ValueError("Research numerator and denominator years differ")
+                counts = {year: 100 * n / total[year] for year, n in counts.items()}
+            for year, value in counts.items():
+                yield f"{year}-12", value
+        elif source == "hub":
+            yield from self.hub(ref)
+        elif source == "trade":
+            yield from self.trade(ref, old)
+        elif source == "ember":
+            column = "Share of generation (%)" if item.unit == "%" else "Generation (TWh)"
+            for row in self.energy():
+                if row["Electricity source"] == ref:
+                    yield row["Date"][:7], float(row[column])
+        elif source in {"it", "firm"}:
+            combined = source == "it"
+            for row in self.rows(IT + ("combined.csv" if combined else "by_firm.csv")):
+                if not combined and row["company"] != ref:
+                    continue
+                period = f"20{int(row['fy'].removeprefix('FY')):02}-03"
+                value = row[ref if combined else "headcount"]
+                if value:
+                    yield period, round(float(value) * 1e6) if ref == "revenue_usd_m" else int(value)
+        elif source == "npci":
+            for row in self.rows(PAYMENTS):
+                if row["month"] >= "2019-01":
+                    value = float(row[ref])
+                    yield row["month"], round(value * 1e6) if ref == "transactions_million" else value
+        elif source == "wiki":
+            last = self.today.replace(day=1) - timedelta(days=1)
+            url = f"{WIKI}/{ref}.wikipedia.org/all-access/user/monthly/2016010100/{last:%Y%m%d}00"
+            for row in json.loads(self.fetch(url))["items"]:
+                if row["project"] == ref + ".wikipedia" and row["agent"] == "user":
+                    stamp = row["timestamp"]
+                    yield stamp[:4] + "-" + stamp[4:6], row["views"]
+        elif source == "bank":
+            url = f"https://api.worldbank.org/v2/country/IND/indicator/{ref}?format=json&per_page=100"
+            for row in json.loads(self.fetch(url))[1]:
+                if row["countryiso3code"] != "IND" or row["indicator"]["id"] != ref:
+                    raise ValueError("Unexpected World Bank series")
+                if row["date"] >= "2010" and row["value"] is not None:
+                    yield row["date"] + "-12", row["value"]
+        elif source == "ev":
+            for row in csv.reader(io.StringIO(self.fetch(f"https://ourworldindata.org/grapher/{ref}.csv"))):
+                if row[1] == "IND":
+                    _, _, year, value = row
+                    yield year + "-12", float(value)
+        else:
+            raise ValueError("Unknown feed")
 
 
-def india_it():
-    headcount, per_employee = [], []
-    for row in rows(IT):
-        period = f"20{int(row['fy'].removeprefix('FY')):02}-03"
-        headcount.append((period, int(row["headcount"])))
-        if row["rev_per_avg_employee_usd"]:
-            per_employee.append((period, int(row["rev_per_avg_employee_usd"])))
-    return {"staff": headcount, "revenue": per_employee}
-
-
-def upi():
-    for row in rows(PAYMENTS):
-        if row["month"] >= "2019-01":
-            yield row["month"], round(float(row["transactions_million"]) * 1_000_000)
-
-
-def wiki():
-    last = TODAY.replace(day=1) - timedelta(days=1)
-    for row in json.loads(fetch(f"{WIKI}/2016010100/{last:%Y%m%d}00"))["items"]:
-        if row["project"] == "hi.wikipedia" and row["agent"] == "user":
-            stamp = row["timestamp"]
-            yield stamp[:4] + "-" + stamp[4:6], row["views"]
-
-
-def world_bank(code):
-    url = f"https://api.worldbank.org/v2/country/IND/indicator/{code}?format=json&per_page=100"
-    for row in json.loads(fetch(url))[1]:
-        if row["countryiso3code"] != "IND" or row["indicator"]["id"] != code:
-            raise ValueError("Unexpected World Bank series")
-        if row["date"] >= "2010" and row["value"] is not None:
-            yield row["date"] + "-12", row["value"]
-
-
-def sources():
-    # Related series refresh together, so their inputs always come from one vintage.
-    yield "GitHub", 3, github
-    yield "Ember", 1, energy
-    yield "OpenAlex", 12, research
-    yield "Indian IT", 12, india_it
-    yield "NPCI", 1, lambda: {"upi": upi()}
-    yield "Wikimedia", 1, lambda: {"hindi": wiki()}
-    for name, code in BANK.items():
-        yield code, 12, lambda key=name, metric=code: {key: world_bank(metric)}
-
-
-def validate(key, pairs, step, old, today=TODAY):
-    """Use the last month of each period as its key. Reject gaps and lost history."""
+def validate(item, pairs, old, today):
     points = {}
     previous = None
     for period, value in sorted(pairs):
         start = date.fromisoformat(period + "-01")
         if start >= today.replace(day=1):
             continue
-        year_end = 3 if key in {"staff", "revenue"} else 12
-        if (step == 3 and start.month % 3) or (step == 12 and start.month != year_end):
-            raise ValueError(f"{key} has a misaligned period {period}")
+        year_end = 3 if item.source in {"it", "firm"} else 12
+        if (item.step == 3 and start.month % 3) or (item.step == 12 and start.month != year_end):
+            raise ValueError("Misaligned period")
         month = start.year * 12 + start.month
-        if previous is not None and month - previous != step:
-            raise ValueError(f"{key} gap or duplicate at {period}")
-        if not math.isfinite(value) or value <= 0 or (key in PERCENT and value > 100):
-            raise ValueError(f"{key} out of range at {period}")
+        if previous is not None and month - previous != item.step:
+            raise ValueError("Gap or duplicate")
+        capped = item.unit == "%" and item.key not in {"college", "school"}
+        if not math.isfinite(value) or value <= 0 or (capped and value > 100):
+            raise ValueError("Invalid value")
         points[period] = round(value, 6)
         previous = month
-    if len(points) < 5 or not points.keys() >= old.keys():
-        raise ValueError(f"{key} lost historical observations")
-    if key in {"ml", "pushes", "solar", "demand"} and "2022-12" not in points:
-        raise ValueError(f"{key} missing the reference quarter")
+    if len(points) < max(5, 1 + 12 // item.step) or not points.keys() >= old.keys():
+        raise ValueError("Insufficient or lost history")
+    if item.key in OVERVIEW and "2022-12" not in points:
+        raise ValueError("Missing reference quarter")
+    if old and all(points[p] >= v * 10 or points[p] <= v / 10 for p, v in old.items()):
+        raise ValueError("Possible change of units")
     return points
 
 
-def read_snapshot(path=OUTPUT):
-    if not path.exists():
-        return {}
-    return json.loads(path.read_text().removeprefix(PREFIX).rstrip(";\n"))["series"]
+def overdue(last, step, today):
+    year, month = map(int, last.split("-"))
+    age = (today.year - year) * 12 + today.month - month
+    return age > {1: 3, 3: 7, 12: 24}[step]
 
 
-def refresh(path=OUTPUT):
-    previous = read_snapshot(path)
-    series = {}
-    failed = []
-    for name, step, load in sources():
+def refresh(path=OUTPUT, today=TODAY, indicators=INDICATORS, feeds=None):
+    feeds = feeds or Feeds(today)
+    previous = read_js(path, PREFIX)["series"] if path.exists() else {}
+    series, failed, unchanged = {}, [], []
+    for item in indicators:
+        key = item.key
+        prior = previous.get(key, {})
+        old = prior.get("points", {})
         try:
-            group = {}
-            for key, observations in load().items():
-                points = validate(key, observations, step, previous.get(key, {}).get("points", {}))
-                group[key] = {"step": step, "checked": str(TODAY), "points": points}
-            if len({max(item["points"]) for item in group.values()}) > 1:
-                raise ValueError("Incomplete release with inconsistent end dates")
-            series.update(group)
-            print(f"{name} through {max(next(iter(group.values()))['points'])}", flush=True)
+            points = validate(item, feeds.observations(item, old), old, today)
         except Exception as error:
-            # Never log request URLs with optional credentials.
-            message = str(error) if isinstance(error, (ValueError, KeyError)) else type(error).__name__
-            print(f"::warning::{name} refresh failed ({message}). Keeping previous data.", file=sys.stderr)
-            failed.append(name)
-            if not previous:
-                raise
+            # Error URLs can contain an optional API key. Keep logs to the ID and error type.
+            reason = f"HTTP {error.code}" if isinstance(error, HTTPError) else type(error).__name__
+            print(f"::warning::{key} unavailable ({reason}). Will retry next run.", file=sys.stderr)
+            failed.append(key)
+            if old:
+                series[key] = prior
+            continue
+
+        if old == points:
+            unchanged.append(key)
+        changed = str(today) if old != points else prior.get("changed", prior.get("checked"))
+        series[key] = {"step": item.step, "checked": str(today), "changed": changed, "points": points}
 
     if not series:
-        raise RuntimeError("All sources failed. No update written.")
-    if previous.keys() - series.keys() and not failed:
-        raise RuntimeError("Unexpected change in the set of indicators")
-    snapshot = {"checked": str(TODAY), "failed": failed,
-                "retained": sorted(previous.keys() - series.keys()), "series": previous | series}
+        raise RuntimeError("No usable data or saved snapshot")
+    snapshot = {"checked": str(today), "failed": failed, "unchanged": unchanged, "series": series,
+                "overdue": [k for k, s in series.items() if overdue(max(s["points"]), s["step"], today)]}
     temp = path.with_suffix(".tmp")
-    temp.write_text(PREFIX + json.dumps(snapshot, indent=2, sort_keys=True, allow_nan=False) + ";\n")
+    temp.write_text(PREFIX + json.dumps(snapshot, indent=2, sort_keys=True, allow_nan=False) + ";\n", encoding="utf-8")
     temp.replace(path)
+    summary = f"{len(indicators) - len(failed)} checked, {len(failed)} unavailable, {len(series)} published."
+    print(summary)
+    if os.getenv("GITHUB_STEP_SUMMARY") and path == OUTPUT:
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as log:
+            print(summary, file=log)
+            if failed:
+                print("Retrying next week — " + ", ".join(failed), file=log)
     return failed
 
 
 if __name__ == "__main__":
-    if refresh():
-        sys.exit(2)
+    refresh()

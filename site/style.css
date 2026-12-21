@@ -43,11 +43,11 @@ svg:not(.plot svg) {width:1.15em;height:1.15em;stroke:currentColor;stroke-width:
 .sr-only {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 h1,h2,h3,p {margin:0}
 header,nav,nav button,.brand,.compare-bar,#range,.toolbar,#categories,.search,
-.reading,h2,footer,.dialog-head,.detail-actions,.citation,.source-row,#csv {
+.reading,h2,.indicator h3,footer,.dialog-head,.detail-actions,.citation,.source-row,#csv {
   display:flex;
   align-items:center;
 }
-header,.compare-bar,.toolbar,h2,footer,.dialog-head,.detail-actions,.citation,.source-row {
+header,.compare-bar,.toolbar,h2,.indicator h3,footer,.dialog-head,.detail-actions,.citation,.source-row {
   justify-content:space-between;
 }
 header {border-bottom:2px solid;padding:clamp(14px,1.09vw,18px) 0}
@@ -98,8 +98,8 @@ h1 em {font-size:.875em;font-weight:500;letter-spacing:-.048em}
 .tip div {display:flex;justify-content:space-between;gap:1em}
 .tip strong {font-size:13px;font-weight:400;color:var(--muted)}
 
-.toolbar {border-top:2px solid;border-bottom:1px solid var(--rule);gap:1em}
-#categories {gap:clamp(10px,2.45vw,39px);overflow:auto;scrollbar-width:none;font:clamp(17px,1.46vw,23px)/1.25 var(--text)}
+.toolbar {position:sticky;top:0;z-index:4;background:var(--paper);border-top:2px solid;border-bottom:1px solid var(--rule);gap:1em}
+#categories {gap:clamp(6px,1.36vw,23px);overflow:auto;scrollbar-width:none;font:clamp(17px,1.46vw,23px)/1.25 var(--text)}
 #categories button {white-space:nowrap;border-bottom:3px solid transparent;padding:.55em .4em .45em;margin-bottom:4px}
 #categories button:focus-visible {outline-offset:-3px}
 .search {gap:.6em;font-size:var(--nav);padding-right:2px;flex:none;cursor:text}
@@ -113,7 +113,7 @@ h1 em {font-size:.875em;font-weight:500;letter-spacing:-.048em}
 #empty {text-align:center;padding:65px 0;font-size:18px}
 #empty button {text-decoration:underline}
 
-#indicators {display:grid;grid-template-columns:repeat(3,1fr);column-gap:calc(2 * var(--gap));overflow:hidden}
+.chart-grid {display:grid;grid-template-columns:repeat(3,1fr);column-gap:calc(2 * var(--gap));overflow:hidden}
 .indicator {
   padding:calc(var(--gap) * 1.24) 0 calc(var(--gap) * .95);min-width:0;position:relative;
   text-decoration:none;display:block;color:inherit;
@@ -123,9 +123,9 @@ h1 em {font-size:.875em;font-weight:500;letter-spacing:-.048em}
 .indicator:after {bottom:0;inset-inline:calc(-1 * var(--gap));height:1px}
 .indicator:focus-visible {outline-offset:-2px}
 .indicator:hover {color:inherit}
-.indicator:hover h2 {color:var(--orange)}
-h2 {font:600 clamp(22px,2.19vw,35px)/1.16 var(--serif);letter-spacing:-.028em;gap:.25em}
-.indicator h2 svg {width:.68em;height:.68em;stroke-width:1.45;margin-right:.2em;align-self:flex-start}
+.indicator:hover h3 {color:var(--orange)}
+h2,.indicator h3 {font:600 clamp(22px,2.07vw,33px)/1.16 var(--serif);letter-spacing:-.028em;gap:.25em}
+.indicator h3 svg {width:.68em;height:.68em;stroke-width:1.45;margin-right:.2em;align-self:flex-start}
 .reading {gap:.75em;margin:.24em 0 .95em;font:clamp(15px,1.27vw,20px)/1.2 var(--text);white-space:nowrap}
 .value {font:580 clamp(29px,2.9vw,45px)/1.02 var(--serif);letter-spacing:-.035em;font-variant-numeric:lining-nums}
 .period {color:var(--muted);margin-left:auto;font-size:.93em}
@@ -133,7 +133,19 @@ h2 {font:600 clamp(22px,2.19vw,35px)/1.16 var(--serif);letter-spacing:-.028em;ga
 .rise {color:var(--green)}
 .fall {color:#a13e22}
 .indicator .plot {height:clamp(150px,11.85vw,200px)}
-.indicator small {color:#9a3401}
+.indicator small,#comparison-status {font-size:13px;color:#934416}
+.indicator h3 {margin:0}
+.group-heading,.chart-key a {display:flex;align-items:center}
+.group-heading {justify-content:space-between;gap:9px;flex-wrap:wrap;padding:1.15em 0 .78em;border-bottom:1px solid var(--rule)}
+.group-heading h2 {font:italic 500 clamp(24px,1.9vw,31px)/1.08 var(--serif);letter-spacing:-.025em;gap:.45em}
+.group-heading h2 span {font:14px ui-monospace,monospace;color:var(--muted);letter-spacing:0}
+.collection + .collection .group-heading {border-top:2px solid;margin-top:1.3em}
+.chart-key a {font-size:14px;text-decoration:none;color:var(--muted)}
+.chart-key a:hover {color:var(--orange)}
+.key-dot {width:9px;height:9px;border-radius:100%;background:#e5740b;border:2px solid #e5740b;margin-right:6px}
+.key-dot.unchanged {background:var(--paper);margin-left:18px}
+.freshness {color:var(--muted);font-size:14px;border-left:2px solid var(--rule);padding-left:12px}
+
 footer {font:clamp(16px,1.3vw,20px)/1.4 var(--text);border-top:2px solid;padding:18px 0 30px;margin-top:-1px;gap:12px}
 footer>a {font: .94em var(--sans);white-space:nowrap}
 footer a:hover {text-decoration:underline}
@@ -166,26 +178,26 @@ td,th {border-bottom:1px solid var(--rule);padding:7px 0;text-align:left}
 td+td,th+th {text-align:right}
 
 @media(max-width:1150px) {
-  #categories {gap:1.55vw}
+  #categories {gap:.73vw}
   .lead {grid-template-columns:29% 1fr}
   .intro {padding-right:5%}
   .intro p {font-size:17px}
   .reading {gap:.44em}
-  .indicator h2 {font-size:2.1vw}
+  .indicator h3 {font-size:2.1vw}
   .delta {font-size:.95em}
 }
 @media(max-width:990px) {
   .lead {grid-template-columns:33% 1fr}
   h1 {font-size:6.2vw}
-  #indicators {grid-template-columns:repeat(2,1fr)}
-  .indicator h2 {font-size:clamp(22px,3vw,29px)}
+  .chart-grid {grid-template-columns:repeat(2,1fr)}
+  .indicator h3 {font-size:clamp(22px,3vw,29px)}
   .indicator .plot {height:175px}
   .reading {gap:.7em}
   .value {font-size:34px}
-  #categories {gap:.6vw}
+  #categories {gap:.35vw;font-size:16px}
   #categories button {padding-inline:.3em}
   .search kbd {display:none}
-  .search input {width:4em}
+  .search input {width:3.8em}
   #overview {height:227px}
   #checked {margin-top:1.35em}
   .brand {font-size:4.25vw}
@@ -208,8 +220,8 @@ td+td,th+th {text-align:right}
   .comparison {margin-top:25px}
   .compare-bar {padding-left:0;font-size:15px}
   #range {gap:.35em}
-  .toolbar {gap:6px;position:relative}
-  #categories {flex:auto;display:grid;grid-template-columns:repeat(3,auto);justify-content:space-between;gap:1px 5px;font-size:clamp(14px,3.95vw,17px)}
+  .toolbar {gap:6px}
+  #categories {flex:auto;display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:1px 5px;font-size:clamp(14px,3.95vw,17px)}
   #categories button {padding:.58em .1em .38em;margin:0 0 3px}
   .search:focus-within, .search:has(input:not(:placeholder-shown)) {background:var(--paper);position:absolute;inset:0;border-left:none}
   .search input[type=search]:focus, .search input:not(:placeholder-shown)[type=search] {width:100%;flex:auto}
@@ -227,9 +239,9 @@ td+td,th+th {text-align:right}
   dialog {font-size:16px}
 }
 @media(max-width:680px) {
-  #indicators {grid-template-columns:1fr}
+  .chart-grid {grid-template-columns:1fr}
   .indicator {padding-block:25px}
-  .indicator h2 {font-size:clamp(24px,6.6vw,31px)}
+  .indicator h3 {font-size:clamp(24px,6.6vw,31px)}
   .indicator .plot {height:clamp(160px,42vw,220px)}
   .value {font-size:clamp(26px,8.6vw,37px)}
   .reading {font-size:clamp(14px,4vw,18px);gap:.6em}
@@ -237,6 +249,11 @@ td+td,th+th {text-align:right}
   .intro {font-size:15px}
   #checked {font-size:11px}
   .compare-bar {font-size:14px}
+  .compare-bar #through {display:block;color:var(--muted);margin-top:.28em}
+  #through::before {content:""}
+  .chart-key a {font-size:13px}
+  .group-heading {padding-block:15px 12px}
+  #categories button {font-size:clamp(12px,3.65vw,16px)}
   #range button {padding-inline:.25em}
   footer span {max-width:61%}
   .dialog-head {padding-block:17px 10px}
@@ -244,6 +261,8 @@ td+td,th+th {text-align:right}
   .citation span {font-size:13px}
 }
 @media(max-width:380px) {
+  .indicator h3 {font-size:clamp(20px,6.45vw,24px)}
+  .compare-bar {font-size:13px}
   .reading {gap:.4em;font-size:13px}
   .value {font-size:25px}
   #through {display:block}

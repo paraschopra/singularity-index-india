@@ -27,14 +27,7 @@ jobs:
         if: github.event_name != 'push'
         env:
           OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
-        run: |
-          status=0
-          python refresh.py || status=$?
-          if [ "$status" = 2 ]; then
-            echo "Some feeds retained their previous readings. Check warnings above." >> "$GITHUB_STEP_SUMMARY"
-          else
-            exit "$status"
-          fi
+        run: python refresh.py
       - name: Validate data and charts
         run: |
           python -m unittest discover -s tests

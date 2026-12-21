@@ -3,11 +3,11 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 const sandbox = vm.createContext({ window: {} });
-for (const file of ["data.js", "catalog.js", "charts.js"]) {
+for (const file of ["data.js", "indicators.js", "catalog.js", "charts.js"]) {
   vm.runInContext(fs.readFileSync("site/" + file, "utf8"), sandbox, {filename:file});
 }
 const catalog = vm.runInContext("catalog", sandbox);
-const { compare, change, yScale, periodName, quarterData } = sandbox;
+const { compare, change, yScale, periodName } = sandbox;
 assert.deepEqual(catalog.map(m => m.id).sort().join(), Object.keys(sandbox.window.INDIA_DATA.series).sort().join());
 for (const item of catalog) {
   assert.ok(change(item).includes("YoY"));
@@ -24,10 +24,24 @@ for (const line of all) {
 for (const years of [3,5]) {
   compare(years).forEach((line, i) => assert.deepEqual(line.data, all[i].data.slice(-4 * years)));
 }
-const monthly = [1,2,3,4,5].map(m => ({period: "2025-0" + m, value:m}));
-const quarters = quarterData({data:monthly, step:1});
-assert.equal(quarters.length,1);
-assert.equal(quarters[0].value,6);
+assert.ok(sandbox.window.INDICATORS.length >= 100);
+assert.equal(sandbox.window.INDICATORS[0][2], "Singularity");
+assert.equal(sandbox.window.INDICATORS.filter(row => row[2] === "Singularity").length, 18);
 assert.equal(periodName("2025-06",3),"Q2 2025");
 assert.equal(periodName("2025-03",12),"FY2025");
+for (const item of catalog) {
+  assert.ok(item.note.length > 20, item.id);
+  assert.ok(["updated", "overdue", "failed", "unchanged"].includes(item.state));
+  if (sandbox.window.INDIA_DATA.failed.includes(item.id)) assert.equal(item.state, "failed");
+}
+
+// Verify that a missing series at bootstrap does not suppress other charts or stop the comparison.
+const fallback = vm.createContext({window: JSON.parse(JSON.stringify(sandbox.window))});
+delete fallback.window.INDIA_DATA.series.ml;
+fallback.window.INDIA_DATA.failed = ["ml", "pushes"];
+for (const file of ["catalog.js","charts.js"]) {
+  vm.runInContext(fs.readFileSync("site/" + file, "utf8"), fallback, {filename:file});
+}
+assert.ok(!fallback.compare(0).some(line => line.id === "ml"));
+assert.equal(vm.runInContext("byId.get('pushes')?.state",fallback),sandbox.window.INDIA_DATA.series.pushes ? 'failed' : undefined);
 console.log("Chart checks passed.");

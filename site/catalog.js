@@ -1,70 +1,72 @@
-// Editorial order, definitions and units. Only data.js changes on a scheduled run.
 const providers = {
   github: ["GitHub Innovation Graph", "https://github.com/github/innovationgraph/blob/main/docs/datasheet.md",
-    "Public activity only. GitHub assigns developers to economies by their most frequent daily location. It suppresses activity below 100 developers."],
+    "Public activity only. GitHub assigns developers to economies by their most frequent daily location. It suppresses activity below 100 developers. Counts overlap across topics and languages."],
   openalex: ["OpenAlex", "https://openalex.org/subfields/1702",
-    "Works with at least one Indian institutional affiliation. Includes international collaborations and several publication types. Recent years can change as indexing catches up."],
+    "Works with at least one Indian institutional affiliation, including international collaborations. Title searches can overlap and extend beyond the AI subfield. Recent years change as indexing catches up."],
+  hub: ["Hugging Face", "https://huggingface.co/docs/hub/repositories",
+    "Cumulative count of repositories still publicly listed by the organisation, grouped by creation quarter in UTC. Variants and formats can have separate repositories. Private, deleted and renamed projects can alter the history."],
+  trade: ["UN Comtrade", "https://comtradeplus.un.org/",
+    "Indian imports from the world in current US dollars, by Harmonized System (HS) code. Spending reflects prices and product mix as well as quantities. It excludes domestic production."],
   ember: ["Ember", "https://ember-energy.org/data/monthly-electricity-data/",
     "Monthly electricity data for India. Solar output includes estimates. Weather, seasonality and industrial activity affect the series."],
   it: ["FastNus Group", "https://fastnusgroup.com/research/indian-it-hiring-headcount/",
     "Annual company filings compiled for TCS, Infosys, HCLTech, Wipro and Tech Mahindra. Figures cover worldwide operations. Fiscal years end in March."],
   npci: ["NPCI via bharat.digital", "https://bharat.digital/charts/upi-transactions/",
-    "Monthly national UPI totals from the National Payments Corporation of India. We show data from January 2019, after the exclusion of same-account payments."],
+    "Monthly national UPI statistics from the National Payments Corporation of India. We show data from January 2019, after the exclusion of same-account payments."],
   bank: ["World Bank", "https://data.worldbank.org/country/india",
     "World Development Indicators for India. Different agencies supply the underlying series, so the latest year varies by measure."],
-  wiki: ["Wikimedia", "https://stats.wikimedia.org/#/hi.wikipedia.org/reading/total-page-views/normal|line|all|~total|monthly",
-    "Hindi Wikipedia across all countries and access methods. We use views classified as user traffic. Repeat visits count."],
+  ev: ["IEA via Our World in Data", "https://ourworldindata.org/electric-car-sales",
+    "Annual India data from the International Energy Agency’s Global EV Outlook, processed by Our World in Data. Sales are a flow, distinct from the total number of cars in use."],
+  wiki: ["Wikimedia", "https://stats.wikimedia.org/",
+    "Language editions across all countries and access methods. Views include repeat visits and exclude traffic classified as automated."],
 };
-const categories = ["All indicators", "AI & research", "Software", "Energy", "Economy", "Society"];
-const catalog = [
-  ["ml", "ML contributors", 1, "github", "Developers",
-    "Distinct developers in India who pushed to a public GitHub repository tagged machine-learning during the quarter. Repository owners choose tags. The same developer can appear in the LLM count. Changes in tagging or participation can lift both counts.", "topics"],
-  ["pushes", "Public GitHub pushes", 2, "github", "Pushes",
-    "Times developers in India pushed code to public repositories during the quarter. A push can contain multiple commits. Activity can grow as more developers join, even if output per developer stays flat.", "git_pushes"],
-  ["aiWorks", "AI research output", 1, "openalex", "Works",
-    "Works whose primary topic falls in OpenAlex’s Artificial Intelligence subfield (1702), by publication year. The count includes preprints and other records alongside journal and conference papers. It measures volume and says little about quality."],
-  ["solar", "Solar power", 3, "ember", "TWh",
-    "Electricity generated from solar in India during the month, in terawatt-hours. Seasonal variation is strong, especially around the monsoon. Installed capacity is a separate measure."],
-  ["demand", "Power demand", 3, "ember", "TWh",
-    "Monthly electricity generation plus net imports, in terawatt-hours. This includes household, industrial and other uses. The series cannot isolate data centres or AI workloads."],
-  ["staff", "IT workforce", 4, "it", "Employees",
-    "Worldwide employees at five Indian IT firms on 31 March. Changes reflect both hiring and departures. Movements at a large firm can mask different trends at the other four."],
-  ["llm", "LLM contributors", 1, "github", "Developers",
-    "Distinct developers in India who pushed to a public repository tagged llm (large language model) during the quarter. The first reported quarter is Q2 2023. Earlier counts are unknown. This measures activity on tagged projects, not use of AI coding tools.", "topics"],
-  ["aiShare", "AI share of research", 1, "openalex", "%",
-    "AI research output divided by all OpenAlex works with an Indian affiliation in the same year. This ratio reuses the AI output count and helps separate AI growth from growth in all indexed research."],
-  ["upi", "UPI transactions", 5, "npci", "Transactions",
-    "Monthly number of payments on India’s Unified Payments Interface. One person can make many payments. Month length, holidays and adoption of digital payments all affect the total.", "https://www.npci.org.in/product/upi/product-statistics"],
-  ["developers", "GitHub developers", 2, "github", "Accounts",
-    "Developer accounts assigned to India at quarter end. GitHub excludes flagged bots and spam, but includes inactive accounts. This is a count of accounts, not people employed in software.", "developers"],
-  ["repos", "Public repositories", 2, "github", "Repositories",
-    "Public GitHub repositories assigned to India at quarter end, including inactive projects. GitHub uses the most common location among members with triage access or higher.", "repositories"],
-  ["clean", "Clean electricity share", 3, "ember", "%",
-    "Renewables and nuclear as a share of total electricity generated in India. This includes solar, so the two charts partly track the same activity. Net imports affect demand but stay out of this denominator."],
-  ["ict", "ICT service exports", 4, "bank", "US$",
-    "India’s exports of information and communication technology services, including computer and telecommunications services, in current US dollars. Exchange rates and inflation affect this value.", "BX.GSR.CCIS.CD"],
-  ["revenue", "IT revenue per employee", 4, "it", "US$",
-    "The five firms’ annual revenue in current US dollars divided by their average opening and closing headcount. Wipro contributes IT services revenue only. This ratio shares data with the workforce chart and varies with prices, exchange rates and outsourcing.", null],
-  ["productivity", "GDP per worker", 4, "bank", "PPP $",
-    "India’s GDP per employed person, in constant 2021 international dollars at purchasing power parity. The denominator counts employed people regardless of hours worked.", "SL.GDP.PCAP.EM.KD"],
-  ["youth", "Youth unemployment", 5, "bank", "%",
-    "The unemployed share of India’s labour force aged 15–24, estimated by the ILO. Young people outside the labour force, including many students, are excluded.", "SL.UEM.1524.ZS"],
-  ["patents", "Resident patent filings", 1, "bank", "Applications",
-    "Patent applications by residents at India’s patent office across all fields, from WIPO. Applications can take years to resolve and may never lead to grants.", "IP.PAT.RESD"],
-  ["tech", "High-tech exports", 4, "bank", "US$",
-    "India’s exports of goods with high research intensity, including electronics, pharmaceuticals and aerospace products, in current US dollars. Software services are tracked separately.", "TX.VAL.TECH.CD"],
-  ["internet", "Internet use", 5, "bank", "%",
-    "Share of India’s population who used the internet from any location in the previous three months, from the International Telecommunication Union.", "IT.NET.USER.ZS"],
-  ["broadband", "Fixed broadband", 5, "bank", "Per 100 people",
-    "Fixed broadband subscriptions per 100 people in India, from the International Telecommunication Union. Multiple people may share a connection. Mobile subscriptions are excluded.", "IT.NET.BBND.P2"],
-  ["hindi", "Hindi Wikipedia views", 5, "wiki", "Pageviews",
-    "Monthly pageviews on the Hindi edition of Wikipedia worldwide. Readers can live outside India and many Indian readers use other editions. Changes in traffic classification and search referrals can also affect counts."],
-].map(([id, title, category, provider, unit, note, ref]) => {
-  let url = ref || providers[provider][1];
-  if (provider === "github") url = "https://github.com/github/innovationgraph/blob/main/data/" + ref + ".csv";
-  if (provider === "bank") url = "https://data.worldbank.org/indicator/" + ref + "?locations=IN";
-  if (provider === "openalex") url = "https://api.openalex.org/works?filter=institutions.country_code:IN,primary_topic.subfield.id:1702&group_by=publication_year";
-  const {step, checked, points} = window.INDIA_DATA.series[id];
-  return {id, title, category, provider, unit, note, url, step, checked,
-    data: Object.entries(points).map(([period, value]) => ({period, value}))};
-});
+
+const categories = ["All charts", ...new Set(window.INDICATORS.map(row => row[2]))];
+const headings = {
+  Singularity: "Singularity indicators", Research: "Research & invention",
+  Software: "Software development", Hardware: "Chips & hardware",
+  Energy: "Energy & electrification", Work: "Work & the economy", Society: "Digital life & education",
+};
+
+function entry([id, title, section, source, ref, unit, note]) {
+  const provider = ({topic:"github", language:"github", firm:"it"})[source] || source;
+  let url = providers[provider][1];
+  if (provider === "github") {
+    const file = source === "github" ? ref : source + "s";
+    url = `https://github.com/github/innovationgraph/blob/main/data/${file}.csv`;
+    if (source === "topic" && !note) {
+      note = `Distinct developers in India who pushed to at least one public repository tagged “${ref}” during the quarter. Owners choose these tags. Changes in tagging or platform participation can affect the count.`;
+    }
+    if (source === "language") {
+      note = `Developers in India who pushed to a public repository containing ${ref} during the quarter. Their own contribution could be in any language in that repository.`;
+    }
+  } else if (provider === "openalex") {
+    url = "https://api.openalex.org/works?filter=institutions.country_code:IN," + encodeURIComponent(ref) + "&group_by=publication_year";
+  } else if (provider === "bank") {
+    url = "https://data.worldbank.org/indicator/" + ref + "?locations=IN";
+  } else if (provider === "hub") {
+    const [kind, author] = ref.split("/");
+    url = `https://huggingface.co/${author}/${kind}`;
+    note = `Publicly listed ${kind === "models" ? "model" : "dataset"} repositories on the ${author === "ai4bharat" ? "AI4Bharat" : "Sarvam AI"} account created by each quarter end. One release can include multiple language variants. This measures the size of the public catalogue.`;
+  } else if (provider === "trade") {
+    note = `HS ${ref}. ${note}`;
+    url = `https://comtradeapi.un.org/public/v1/preview/C/A/HS?period=${window.INDIA_DATA.series[id] ? Object.keys(window.INDIA_DATA.series[id].points).at(-1).slice(0,4) : ""}&cmdCode=${ref}&flowCode=M&reporterCode=699&partnerCode=0&partner2Code=0&customsCode=C00&motCode=0`;
+  } else if (provider === "npci") {
+    url = "https://www.npci.org.in/product/upi/product-statistics";
+  } else if (provider === "wiki") {
+    url = `https://stats.wikimedia.org/#/${ref}.wikipedia.org/reading/total-page-views/normal|line|all|~total|monthly`;
+  } else if (provider === "ev") {
+    url = "https://ourworldindata.org/grapher/" + ref;
+  } else if (provider === "it") {
+    url += "data/" + (source === "firm" ? "by_firm" : "combined") + ".csv";
+  }
+  const record = window.INDIA_DATA.series[id];
+  const data = Object.entries(record?.points || {}).map(([period, value]) => ({period, value}));
+  const state = ["failed", "overdue", "unchanged"].find(key => window.INDIA_DATA[key]?.includes(id)) || "updated";
+  return {id, title, section, provider, unit, note, url, data, state,
+    step: record?.step, checked: record?.checked, changed: record?.changed};
+}
+
+const registry = window.INDICATORS.map(entry);
+const catalog = registry.filter(item => item.data.length);
+const byId = new Map(catalog.map(item => [item.id, item]));
