@@ -32,6 +32,7 @@ PAYMENTS = "https://bharat.digital/data/upi-daily.csv"
 IT = "https://fastnusgroup.com/research/indian-it-hiring-headcount/data/"
 WIKI = "https://wikimedia.org/api/rest_v1/metrics/pageviews/aggregate"
 TRADE = "https://comtradeapi.un.org/public/v1/preview/C/A/HS"
+DIFFUSION_LIST = "https://api.github.com/repos/microsoft/ai-diffusion-report/contents/data"
 QUARTERLY = {"topic", "language", "github", "hub", "diffusion"}
 MONTHLY = {"npci", "wiki", "ember", "plfs"}
 OVERVIEW = {"ml", "nlp", "automation", "pushes"}
@@ -91,6 +92,10 @@ class Feeds:
         request = Request(url, headers={
             "User-Agent": "SingularityIndexIndia/1.0 (https://github.com/paraschopra/singularity-index-india)"
         })
+        # The shared runner can exhaust anonymous API requests. Never send
+        # the workflow token to CSV hosts or forward it on a redirect.
+        if url == DIFFUSION_LIST and os.getenv("GITHUB_TOKEN"):
+            request.add_unredirected_header("Authorization", "Bearer " + os.environ["GITHUB_TOKEN"])
         trade = url.startswith(TRADE + "?")
         for attempt in range(2):
             if trade:
@@ -223,7 +228,7 @@ class Feeds:
     def diffusion(self):
         # Microsoft's releases contain two half-years followed by calendar quarters.
         base = "microsoft/ai-diffusion-report"
-        files = json.loads(self.fetch(f"https://api.github.com/repos/{base}/contents/data"))
+        files = json.loads(self.fetch(DIFFUSION_LIST))
         releases = []
         for entry in files:
             match = re.fullmatch(r"AI_Diffusion_Q([1-4])(20[0-9]{2})_Update.csv", entry["name"])

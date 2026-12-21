@@ -33,6 +33,7 @@ jobs:
       - name: Fetch closed reporting periods
         if: github.event_name != 'push'
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
         run: python refresh.py
       - name: Check hiring, payroll and survey releases

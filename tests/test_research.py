@@ -58,3 +58,15 @@ class ResearchTests(unittest.TestCase):
                          {"2025-06": 14.2, "2025-12": 15.7, "2026-03": 17.6, "2026-06": 18.5})
         with self.assertRaises(ValueError):
             refresh.validate(item, rows[:2] + rows[3:] + [("2026-09", 20)], {}, feeds.today)
+
+    def test_only_github_listing_gets_workflow_auth(self):
+        from unittest.mock import patch
+        feeds = refresh.Feeds(date(2026, 12, 20))
+        with patch.dict("os.environ", GITHUB_TOKEN="fixture"), patch("refresh.urlopen") as call:
+            call.return_value.__enter__.return_value.read.return_value = b"[]"
+            feeds.fetch(refresh.DIFFUSION_LIST)
+            request = call.call_args.args[0]
+            self.assertEqual(request.unredirected_hdrs["Authorization"], "Bearer fixture")
+            self.assertNotIn("Authorization", request.headers)
+            feeds.fetch("https://raw.githubusercontent.com/microsoft/example.csv")
+            self.assertFalse(call.call_args.args[0].has_header("Authorization"))

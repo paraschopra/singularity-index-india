@@ -460,7 +460,7 @@ window.JOB_DATA = {
         "total": 979383
       }
     },
-    "state": "failed"
+    "state": "paused"
   },
   "naukri": {
     "changed": "2026-12-21",
