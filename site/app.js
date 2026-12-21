@@ -28,7 +28,7 @@ const periodOf = item => periodName(item.data.at(-1).period, item.step);
 $("#checked").innerHTML = `Checked ${dateLabel(snapshot.checked)}`;
 if (snapshot.failed.length) {
   $("#checked").classList.add("warning");
-  $("#checked").innerHTML += ' · <a href="#sources">Saved data</a>';
+  $("#checked").innerHTML += ` <a href="#sources">${snapshot.failed.length} pending</a>`;
 }
 
 function download(items, name) {
@@ -100,7 +100,7 @@ function filterIndicators() {
   const results = catalog.filter(item => {
     if (category && item.section !== categories[category]) return false;
     const text = [item.title, item.note, headings[item.section], providers[item.provider][0]].join(" ").toLowerCase();
-    return terms.every(term => text.includes(term));
+    return terms.every(term => term === "ai" ? /\bai\b|artificial intelligence|ai4bharat/.test(text) : text.includes(term));
   });
   for (const button of $("#categories").children) {
     button.setAttribute("aria-pressed", Number(button.dataset.category) === category);
@@ -167,7 +167,10 @@ document.addEventListener("keydown", event => {
 function sourceList() {
   const missing = registry.filter(item => !item.data.length);
   const notice = missing.length ? `<p>Awaiting the first reading for ${missing.map(i => i.title).join(", ")}. We retry every week.</p>` : "";
-  return notice + Object.entries(providers).map(([key,[name, url, description]]) => {
+  const saved = catalog.filter(item => item.state === "failed");
+  const warning = saved.length ? `<p class="freshness">We couldn’t refresh ${saved.length === 1 ? "one chart" : saved.length + " charts"} on ${dateLabel(snapshot.checked)}. We kept the previous readings and will retry next week.</p>
+    <div class="pending">${saved.map(item => `<a href="#${item.id}">${item.title}</a>`).join(" · ")}</div>` : "";
+  return notice + warning + Object.entries(providers).map(([key,[name, url, description]]) => {
     const items = catalog.filter(item => item.provider === key);
     if (!items.length) return "";
     return `<section class="source">
@@ -176,7 +179,6 @@ function sourceList() {
       ${items.map(item => `<a class="source-row" href="#${item.id}">
         <span>${item.title}${needsNote(item) ? " · " + statusOf(item) : ""}</span><span>${periodOf(item)}</span>
       </a>`).join("")}
-
     </section>`;
   }).join("") + '<a href="https://github.com/paraschopra/singularity-index-india/blob/main/SOURCES.md">More sources under consideration</a>';
 }

@@ -71,6 +71,8 @@ h1 em {font-size:.875em;font-weight:500;letter-spacing:-.048em}
 #checked {font:clamp(12px,1.05vw,16px)/1.4 ui-monospace, Menlo, monospace;margin-top:2.05em}
 #checked:before {content:"";display:inline-block;background:var(--green);border-radius:50%;width:.65em;height:.65em;margin-right:.83em}
 #checked.warning:before {background:var(--orange)}
+#checked a {white-space:nowrap;font:inherit}
+.pending {font:15px/1.75 var(--sans)}
 .comparison {min-width:0;container-type:inline-size}
 .compare-bar {padding-left:4%;font:clamp(15px,1.23vw,19px)/1.2 var(--text);margin-bottom:.7em}
 #through {color:var(--muted)}
