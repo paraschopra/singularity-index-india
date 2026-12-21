@@ -332,7 +332,7 @@ function quarterNote() {
   const rows = note.querySelector("tbody");
   for (const [id, label] of [["nlp","NLP"], ["automation","Automation"], ["ml","ML"], ["pushes","Pushes"]]) {
     const title = byId.has(id) ? `<a href="#${id}">${label}</a>` : label;
-    const cells = [quarterEnd, "2026-03", "2026-06"].map(period => {
+    const cells = ["2025-12", "2026-03", "2026-06"].map(period => {
       const delta = quarterChange(id, period);
       if (delta === null) return "<td>—</td>";
       return `<td>${delta < 0 ? "−" : delta > 0 ? "+" : ""}${Math.abs(delta).toFixed(1)}%</td>`;
@@ -354,7 +354,7 @@ function route() {
     return;
   }
   if (id === "q4-2025") {
-    $("#dialog-title").textContent = "After Q4 2025";
+    $("#dialog-title").textContent = "Coding tools and Q4 2025";
     $("#dialog-body").replaceChildren(quarterNote());
   } else {
     $("#dialog-title").textContent = item?.title ?? (id === "sources" ? "Sources" : "Methodology");

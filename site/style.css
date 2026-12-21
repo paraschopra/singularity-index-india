@@ -89,11 +89,15 @@ h1 em {font-size:.875em;font-weight:500;letter-spacing:-.048em}
 .line-name {font-weight:500}
 .guide {stroke:#c6c8cb;stroke-dasharray:5 4}
 .marker {stroke:#73777b;stroke-dasharray:5 4;stroke-width:1.2}
-.q4-marker {stroke:var(--orange)}
-.quarter-label {fill:#a73f04}
+.codex-marker {stroke:var(--orange)}
+.claude-marker {stroke:#39645b}
+.codex-label {fill:#a73f04}
+.claude-label {fill:#275e50}
+.quarter-link.claude-label {color:#275e50}
+.quarter-link.chatgpt-label {color:#424242}
 .quarter-link {
   position:absolute;top:calc(.8em - 7px);display:flex;align-items:center;gap:.25em;
-  min-height:34px;line-height:1.1;font-family:var(--text);
+  min-height:28px;line-height:1.1;font-family:var(--text);
   color:#a73f04;background:var(--paper);text-decoration:underline dotted;
   text-underline-offset:3px;white-space:nowrap;
 }

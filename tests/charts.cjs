@@ -56,14 +56,14 @@ for (const file of ["catalog.js","charts.js"]) {
 }
 assert.ok(!fallback.compare(0).some(line => line.id === "ml"));
 assert.equal(vm.runInContext("byId.get('pushes')?.state",fallback),sandbox.window.INDIA_DATA.series.pushes ? 'failed' : undefined);
-// The reference belongs to GitHub series with coverage on both sides of Q4.
-const { marksQuarter, monthIndex, quarterChange } = sandbox;
-const boundary = monthIndex("2025-12");
-assert.equal(marksQuarter(null, boundary - 12, boundary + 6), true);
-assert.equal(marksQuarter({provider:"github"}, boundary - 3, boundary + 3), true);
-assert.equal(marksQuarter({provider:"github"}, boundary - 3, boundary), false);
-assert.equal(marksQuarter({provider:"github"}, boundary, boundary + 3), false);
-assert.equal(marksQuarter({provider:"ember"}, boundary - 12, boundary + 6), false);
+const { eventsInRange, eventPosition, monthIndex, quarterChange } = sandbox;
+const events = (provider, from, to) => eventsInRange({provider},monthIndex(from),monthIndex(to)).map(e => e.date).join();
+assert.equal(events("github", "2022-06", "2026-03"),"2022-11-30,2025-02-24,2025-10-06");
+assert.equal(events("github", "2025-03", "2025-12"),"2025-10-06");
+assert.equal(events("github", "2025-03", "2025-09"),"");
+assert.equal(events("ember", "2022-06", "2026-03"),"2022-11-30");
+assert.equal(eventPosition("2022-11-30"),monthIndex("2022-11"));
+assert.ok(eventPosition("2025-10-06") < monthIndex("2025-10"));
 assert.equal(quarterChange("unknown", "2026-03"), null);
 vm.runInContext('byId.set("example", {data:[{period:"2025-09",value:120},{period:"2025-12",value:90},{period:"2026-03",value:135}]})', sandbox);
 assert.equal(quarterChange("example", "2025-09"), null);

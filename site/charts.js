@@ -83,10 +83,24 @@ function quarterChange(id, period) {
   return current && previous?.value ? 100 * (current.value / previous.value - 1) : null;
 }
 
-const quarterEnd = "2025-12";
-function marksQuarter(item, start, end) {
-  const at = monthIndex(quarterEnd);
-  return (!item || item.provider === "github") && start < at && at < end;
+// Observations sit at month end. Position product events within the actual month.
+function eventPosition(date) {
+  const [year, month, day] = date.split("-").map(Number);
+  return monthIndex(date.slice(0, 7)) - 1 + day / new Date(year, month, 0).getDate();
+}
+
+const launches = [
+  {date:"2022-11-30", name:"ChatGPT", title:"ChatGPT launch", key:"chatgpt"},
+  {date:"2025-02-24", name:"Claude Code", title:"Claude Code preview", key:"claude"},
+  {date:"2025-10-06", name:"Codex GA", title:"Codex general availability", key:"codex"},
+];
+
+function eventsInRange(item, start, end) {
+  return launches.filter(event => {
+    if (item && item.provider !== "github" && event.key !== "chatgpt") return false;
+    const at = eventPosition(event.date);
+    return at >= start && at <= end;
+  });
 }
 
 function plot(container, item, lines) {
@@ -129,25 +143,29 @@ function plot(container, item, lines) {
     rule(a, bottom, a, bottom + 4, "axis");
     textAt(Math.max(size * 1.25, Math.min(width - size * 1.3, a)), height - 2, year, "middle");
   }
-  const quarter = marksQuarter(item, start, end) ? x(monthIndex(quarterEnd)) : null;
-  const launch = x(monthIndex("2022-11"));
-  if (launch >= left && launch <= right) {
-    rule(launch, top, launch, bottom, "marker");
-    const flip = launch + size * 7.6 > right ||
-      (quarter !== null && quarter - launch < size * 14);
-    textAt(launch + (flip ? -7 : 7), top + size * 1.12, "ChatGPT launch", flip ? "end" : "start",
-      `class="launch" font-size="${size * .96}"`);
-  }
-
+  const events = eventsInRange(item, start, end);
+  const interactive = hero || container.classList.contains("expanded");
   let annotation = "";
-  if (quarter !== null) {
-    rule(quarter, top, quarter, bottom, "marker q4-marker");
-    if (hero || container.classList.contains("expanded")) {
-      annotation = `<a href="#q4-2025" class="quarter-link" style="right:${width - quarter + 6}px;font-size:${size}px"
-        aria-label="What changed after Q4 2025?">Q4 2025 ${icon("info")}</a>`;
+  for (const event of events) {
+    const at = x(eventPosition(event.date));
+    const codex = event.key === "codex";
+    const claude = event.key === "claude";
+    const label = codex && hero && width > 600 ? "Codex GA · Q4 2025" :
+      event.key === "chatgpt" && width > 400 ? "ChatGPT launch" : event.name;
+    const offset = claude && events.length > 1 ? size * 1.55 : 0;
+    const leftSide = at - left > (label.length * .52 + (interactive ? 2 : 1)) * size;
+    const anchor = leftSide ? "end" : "start";
+    const delta = leftSide ? -5 : 5;
+    rule(at, top, at, bottom, "marker " + event.key + "-marker");
+    if (interactive) {
+      const side = leftSide ? "right:" + (width - at + 5) : "left:" + (at + 5);
+      const title = event.title + " · " + event.date;
+      annotation += `<a href="#q4-2025" class="quarter-link ${event.key}-label"
+        style="${side}px;font-size:${size}px;top:${top + offset + size * .8 - 14}px"
+        title="${title}" aria-label="${title}. View timeline and comparison.">${label}${codex ? icon("info") : ""}</a>`;
     } else {
-      textAt(quarter - 5, top + size * 1.12, "Q4 2025", "end",
-        `class="launch quarter-label" font-size="${size * .96}"`);
+      textAt(at + delta, top + offset + size * 1.12, label, anchor,
+        `class="launch ${event.key}-label" font-size="${size * .96}"`);
     }
   }
 
@@ -182,7 +200,7 @@ function plot(container, item, lines) {
     ${pieces.join("")}<g class="cursor"></g></svg>${annotation}<div class="tip" role="status" hidden></div>`;
   if (container.hasAttribute("tabindex")) {
     container.setAttribute("role", "group");
-    const hint = quarter !== null ? " The Q4 2025 marker opens a comparison across quarters." : "";
+    const hint = events.map(e => " " + e.title + " " + e.date + ".").join("");
     container.setAttribute("aria-label", summary + ". Use left and right arrows to read values." + hint);
   }
   const tip = container.querySelector(".tip");
