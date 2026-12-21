@@ -117,7 +117,12 @@ for (const item of rd) {
 const survey = catalog.find(item => item.id === "aiSearch");
 assert.equal(survey.state,"archive");
 assert.equal(survey.data.map(x => x.value).join(),"65,57,49,48");
-assert.ok(picks.includes(survey));
+assert.ok(!picks.some(item => ["aiHiring", "aiSearch", "searchReferrals"].includes(item.id)));
+assert.equal(survey.section, "Society");
+assert.equal(charts.aiHiring.section, "Work");
+for (const item of catalog.filter(item => ["aiShare", "aiGlobal"].includes(item.id))) {
+  for (const d of item.data) assert.ok(Math.abs(d.value - 100 * d.ratio[0] / d.ratio[1]) < 1e-5);
+}
 for (const item of catalog.filter(i => i.provider === "statcounter")) {
   for (const {value, shares} of item.data) assert.ok(Math.abs(value - 10000 * shares.ai / shares.search) < 1e-5);
 }

@@ -40,3 +40,29 @@ class SearchAndResearchTests(TestCase):
             feed.fetch = Mock(return_value="Date,Search,Social,AI Chatbot\n2026-11," + row)
             with self.assertRaises(ValueError):
                 feed.referrals()
+
+    def test_research_percentages_store_the_two_different_denominators(self):
+        def counts(ref, worldwide=False):
+            return {2026: 403300 if worldwide else 24090 if ref else 581802}
+        self.feeds.research = counts
+        for key, expected in [("aiShare", 581802), ("aiGlobal", 403300)]:
+            item = self.items[key]
+            self.assertEqual(self.feeds.research_ratios(item)["2026-12"], [24090, expected])
+            self.assertAlmostEqual(dict(self.feeds.observations(item, {}))["2026-12"],
+                                   24090 / expected * 100)
+
+    def test_year_rollover_moves_provisional_marker(self):
+        import tempfile
+        from pathlib import Path
+        import refresh
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "research.js"
+            for year in (2026, 2027):
+                today = date(year, 2, 1)
+                feed = Feeds(today)
+                feed.fetch = Mock(return_value=json.dumps({"group_by": [
+                    {"key": str(y), "count": 20} for y in range(2020, 2029)]}))
+                refresh.refresh(path, today, [self.items["aiWorks"]], feed)
+                saved = refresh.read_js(path, refresh.PREFIX)["series"]["aiWorks"]
+                self.assertEqual(saved["provisional"], f"{year}-12")
+                self.assertEqual(saved["provisional"], max(saved["points"]))

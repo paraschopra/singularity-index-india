@@ -149,6 +149,14 @@ class Feeds:
                 years[year] = row["count"]
         return years
 
+    @cache
+    def research_ratios(self, item):
+        counts = self.research(item.ref)
+        total = self.research(item.ref, worldwide=True) if item.key == "aiGlobal" else self.research("")
+        if counts.keys() != total.keys():
+            raise ValueError("Research numerator and denominator years differ")
+        return {f"{year}-12": [count, total[year]] for year, count in counts.items()}
+
     def hub(self, ref):
         kind, author = ref.split("/")
         url = f"https://huggingface.co/api/{kind}?author={author}&limit=1000&expand%5B%5D=createdAt"
@@ -284,14 +292,12 @@ class Feeds:
                 if source == "github" or row[source] == ref:
                     yield f"{row['year']}-{3 * int(row['quarter']):02}", int(row[file if source == "github" else "num_pushers"])
         elif source == "openalex":
-            counts = self.research(ref)
             if item.key in {"aiShare", "aiGlobal"}:
-                total = self.research(ref, worldwide=True) if item.key == "aiGlobal" else self.research("")
-                if counts.keys() != total.keys():
-                    raise ValueError("Research numerator and denominator years differ")
-                counts = {year: 100 * n / total[year] for year, n in counts.items()}
-            for year, value in counts.items():
-                yield f"{year}-12", value
+                for period, (count, total) in self.research_ratios(item).items():
+                    yield period, 100 * count / total
+            else:
+                for year, value in self.research(ref).items():
+                    yield f"{year}-12", value
         elif source == "hub":
             yield from self.hub(ref)
         elif source == "trade":
@@ -405,6 +411,8 @@ def refresh(path=OUTPUT, today=TODAY, indicators=INDICATORS, feeds=None):
                 points = validate(item, feeds.observations(item, old), old, today)
                 if item.source == "openalex" and f"{today.year}-12" in points:
                     metadata["provisional"] = f"{today.year}-12"
+                if item.key in {"aiShare", "aiGlobal"}:
+                    metadata["ratios"] = feeds.research_ratios(item)
                 if item.source == "statcounter":
                     metadata["shares"] = feeds.referrals()
         except Exception as error:
@@ -417,7 +425,7 @@ def refresh(path=OUTPUT, today=TODAY, indicators=INDICATORS, feeds=None):
             continue
 
         same = old == points and all(prior.get(k) == metadata.get(k)
-                                     for k in ("estimates", "provisional", "shares"))
+                                     for k in ("estimates", "provisional", "shares", "ratios"))
         if same:
             unchanged.append(key)
         changed = str(today) if not same else prior.get("changed", prior.get("checked"))

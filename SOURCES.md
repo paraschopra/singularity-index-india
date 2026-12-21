@@ -4,7 +4,7 @@ We look for signals that can move in different directions as AI spreads. Public 
 
 ## Feeds in production
 
-[Core chart definitions](site/indicators.js) include the identifier used by each collector. [Work comparisons](site/jobs.js) use [aggregate inputs](site/job-data.js). The AI impact section highlights 12 comparisons from the full catalogue. They often share source data. Their count is not a count of independent findings.
+[Core chart definitions](site/indicators.js) include the identifier used by each collector. [Work comparisons](site/jobs.js) use [aggregate inputs](site/job-data.js). The AI impact section highlights nine comparisons from the full catalogue. They often share source data. Their count is not a count of independent findings.
 
 | Source | What the charts show | What to watch |
 |---|---|---|

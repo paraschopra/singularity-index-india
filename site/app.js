@@ -70,7 +70,9 @@ function jobRows(item) {
 }
 
 function rowNote(row) {
-  if (row.provisional) return "Provisional publication year. Indexing incomplete.";
+  const provisional = row.provisional ? "Provisional publication year. Indexing incomplete." : "";
+  if (row.ratio) return `${row.ratio[0]} / ${row.ratio[1]} × 100. ${provisional}`.trim();
+  if (provisional) return provisional;
   if (row.estimated) return "DST estimate";
   if (row.shares) {
     const s = row.shares;
@@ -180,6 +182,7 @@ function impactCaption(item) {
     const peak = item.data.reduce((a,b) => a.value > b.value ? a : b);
     return `Peak of ${formatValue(peak.value,item.unit)} views in ${periodName(peak.period,item.step)}`;
   }
+  if (latest.ratio) return `${number(latest.ratio[0])} of ${number(latest.ratio[1])} India-affiliated works`;
   if (item.provider === "diffusion") return "Microsoft estimates · half-years in 2025, then quarters";
   if (item.provider === "github" && at("2025-12") && latest.period > "2025-12") {
     return `${(latest.value / at("2025-12")).toFixed(1)}× the ${number(at("2025-12"))} contributors in Q4 2025`;
@@ -440,7 +443,19 @@ function researchLinks(item) {
   return "";
 }
 
+function researchMath(item) {
+  const latest = item.data.at(-1);
+  if (!latest.ratio) return "";
+  const [ai, total] = latest.ratio;
+  const base = item.id === "aiGlobal" ? "AI works worldwide" : "works in all fields with an Indian affiliation";
+  return `<div class="ratio-math"><b>${number(ai)} ÷ ${number(total)} × 100 = ${formatValue(latest.value, "%")}</b>
+    ${periodOf(item)} · <a href="#aiWorks">India-affiliated AI works</a> as a share of ${base}.</div>`;
+}
+
 function dataTable(item) {
+  if (item.data.at(-1).ratio) return `<details><summary>Calculation by publication year</summary>
+    <table class="share-table"><thead><tr><th>Year</th><th>AI with India</th><th>${item.id === "aiGlobal" ? "AI worldwide" : "All with India"}</th><th>Share</th></tr></thead>
+    <tbody>${[...item.data].reverse().map(d => `<tr><td>${d.period.slice(0,4)}${d.provisional ? " (prov.)" : ""}</td><td>${number(d.ratio[0])}</td><td>${number(d.ratio[1])}</td><td>${formatValue(d.value,"%")}</td></tr>`).join("")}</tbody></table></details>`;
   if (item.lines) return jobTable(item);
   if (item.survey) return `<details><summary>Survey responses</summary><table><thead><tr><th>Channel</th><th>Used in past 30 days</th></tr></thead>
     <tbody>${item.data.map(d => `<tr><td>${d.name}</td><td>${d.value}%</td></tr>`).join("")}</tbody></table></details>`;
@@ -464,6 +479,7 @@ function details(item) {
     ${reading(item)}
     <div class="plot expanded" data-id="${item.id}" tabindex="0"></div>
     ${estimateNote(item)}
+    ${researchMath(item)}
     ${item.provider === "naukri" ? jobNotes(item) : ""}
     <p>${item.note}</p>
     ${relatedContext(item)}

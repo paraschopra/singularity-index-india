@@ -33,8 +33,7 @@ const providers = {
 };
 
 // This is a view of the catalogue. Do not duplicate observations or count highlights twice.
-const impactIds = ["aiSearch", "searchReferrals", "hindi", "torch", "nlp", "ml",
-  "genAIUse", "aiHiring", "aiShare", "itSales", "staff", "tcs"];
+const impactIds = ["hindi", "torch", "genAIUse", "nlp", "ml", "aiShare", "itSales", "staff", "tcs"];
 const categories = ["All charts", "AI impact", ...new Set(window.INDICATORS.map(row => row[2]))];
 const headings = {
   "AI impact": "AI impact", Singularity: "Singularity indicators", Research: "Research & invention",
@@ -157,7 +156,7 @@ function entry([id, title, section, source, ref, unit, note]) {
   }
   const data = Object.entries(record?.points || {}).map(([period, value]) => ({
     period, value, estimated:record.estimates?.includes(period) ?? false,
-    provisional:record.provisional === period,
+    provisional:record.provisional === period, ratio:record.ratios?.[period],
     ...(record.shares ? {shares:record.shares[period]} : {}),
     ...(source === "diffusion" ? {months:period.startsWith("2025-") ? 6 : 3, note:"Microsoft estimate"} : {})
   }));

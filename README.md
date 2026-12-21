@@ -4,7 +4,7 @@
 
 A static collection of 115 charts about AI, software, energy, the economy and society in India. Inspired by [Will DePue’s Singularity Index](https://singularity-index.org/). This is an independent project.
 
-[AI impact](https://paraschopra.github.io/singularity-index-india/#impact) leads the chart grid with 12 selected shifts in search, readership, public software activity, adoption, recruitment and staffing. The same charts also appear under their original topics. Search, the source list and CSV exports count each only once. We chose this mix after looking at the series, so it cannot estimate how common these changes are or establish that AI caused them.
+[AI impact](https://paraschopra.github.io/singularity-index-india/#impact) leads the chart grid with nine selected shifts in readership, public software activity, adoption, research and staffing. The same charts also appear under their original topics. Search, the source list and CSV exports count each only once. We chose this mix after looking at the series, so it cannot estimate how common these changes are or establish that AI caused them.
 
 The overview compares public GitHub activity in India. It shows developers who pushed to projects tagged `nlp`, `automation` and `machine-learning`, alongside the number of public pushes. Each series is divided by its own Q4 2022 reading. The comparison ends at the latest shared quarter. Most charts show the latest complete period from their source. OpenAlex also shows the current publication year as provisional.
 
