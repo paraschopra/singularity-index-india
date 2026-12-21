@@ -39,7 +39,7 @@ class DataTests(unittest.TestCase):
             path.write_text(refresh.PREFIX + json.dumps({"series": dict(a=old, b=old, c=old)}))
             groups = [("bad", 1, lambda: {"a": self.points, "b": []}),
                       ("ok", 1, lambda: {"c": self.points})]
-            with patch.object(refresh, "sources", return_value=groups):
+            with patch("sys.stderr"), patch.object(refresh, "sources", return_value=groups):
                 self.assertEqual(refresh.refresh(path), ["bad"])
             result = refresh.read_snapshot(path)
             self.assertEqual(result["a"], old)
@@ -50,7 +50,7 @@ class DataTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "data.js"
             path.write_text(refresh.OUTPUT.read_text())
-            with patch.object(refresh, "sources", return_value=[("bad", 1, lambda: {"a": []})]):
+            with patch("sys.stderr"), patch.object(refresh, "sources", return_value=[("bad", 1, lambda: {"a": []})]):
                 with self.assertRaises(RuntimeError):
                     refresh.refresh(path)
             self.assertEqual(path.read_text(), refresh.OUTPUT.read_text())
