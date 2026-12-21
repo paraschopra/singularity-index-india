@@ -6,6 +6,7 @@ import math
 import os
 import sys
 import time
+from calendar import month_name
 from collections import Counter
 from datetime import date, datetime, timedelta
 from email.utils import parsedate_to_datetime
@@ -29,7 +30,7 @@ IT = "https://fastnusgroup.com/research/indian-it-hiring-headcount/data/"
 WIKI = "https://wikimedia.org/api/rest_v1/metrics/pageviews/aggregate"
 TRADE = "https://comtradeapi.un.org/public/v1/preview/C/A/HS"
 QUARTERLY = {"topic", "language", "github", "hub"}
-MONTHLY = {"npci", "wiki", "ember"}
+MONTHLY = {"npci", "wiki", "ember", "plfs"}
 OVERVIEW = {"ml", "nlp", "automation", "pushes"}
 
 
@@ -182,6 +183,38 @@ class Feeds:
                 raise ValueError("Wrong trade series")
             yield f"{year}-12", r["primaryValue"]
 
+    def urban_youth(self, code):
+        """MoSPI monthly published estimates. Pages can span calendar years in any order."""
+        indicator = {"1": "LFPR", "2": "WPR", "3": "UR"}[code]
+        expected = None
+        count = 0
+        page = 1
+        while True:
+            url = (f"https://api.mospi.gov.in/api/plfs/getData?indicator_code={code}"
+                   f"&frequency_code=3&limit=200&page={page}")
+            response = json.loads(self.fetch(url))
+            meta = response["meta_data"]
+            if expected is None:
+                expected = meta["totalRecords"]
+            if (not response["statusCode"] or meta["page"] != page
+                    or expected != meta["totalRecords"] or not response["data"]):
+                raise ValueError("Inconsistent PLFS pages")
+            for row in response["data"]:
+                count += 1
+                if (row["state"], row["sector"], row["gender"], row["AgeGroup"]) != (
+                        "All India", "urban", "person", "15-29 years"):
+                    continue
+                if (row["frequency"], row["indicator"].split()[0], row["unit"]) != (
+                        "Monthly", indicator, "%"):
+                    raise ValueError("Unexpected PLFS measure")
+                month = list(month_name).index(row["month"])
+                yield f"{row['year']}-{month:02}", float(row["value"])
+            if page == meta["totalPages"]:
+                break
+            page += 1
+        if count != expected:
+            raise ValueError("Incomplete PLFS response")
+
     def observations(self, item, old):
         source, ref = item.source, item.ref
         if source in {"github", "language", "topic"}:
@@ -228,6 +261,8 @@ class Feeds:
                 if row["project"] == ref + ".wikipedia" and row["agent"] == "user":
                     stamp = row["timestamp"]
                     yield stamp[:4] + "-" + stamp[4:6], row["views"]
+        elif source == "plfs":
+            yield from self.urban_youth(ref)
         elif source == "bank":
             url = f"https://api.worldbank.org/v2/country/IND/indicator/{ref}?format=json&per_page=100"
             for row in json.loads(self.fetch(url))[1]:

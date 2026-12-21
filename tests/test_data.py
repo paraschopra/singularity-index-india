@@ -124,3 +124,25 @@ class DataTests(unittest.TestCase):
                     feeds.fetch("https://example.org")
             sleep.assert_not_called()
             connect.assert_called_once()
+
+    def test_plfs_uses_all_pages_and_the_correct_population(self):
+        import json
+        row = dict(year="2026", month="April", state="All India", sector="urban",
+                   gender="person", AgeGroup="15-29 years", indicator="WPR (worker population ratio)",
+                   frequency="Monthly", value="33.5", unit="%")
+        distractors = [dict(row, **{field: value}) for field, value in
+                       [("state", "Delhi"), ("sector", "rural + urban"), ("gender", "male"),
+                        ("AgeGroup", "15 years and above")]]
+        def page(n, rows):
+            return json.dumps(dict(statusCode=True, data=rows,
+                                   meta_data=dict(page=n, totalRecords=6, totalPages=2)))
+
+        feeds = refresh.Feeds(self.today)
+        with patch.object(feeds, "fetch", side_effect=[page(1, distractors + [row]),
+                                                       page(2, [dict(row, month="May", value="33.3")])]):
+            self.assertEqual(list(feeds.urban_youth("2")), [("2026-04", 33.5), ("2026-05", 33.3)])
+        with patch.object(feeds, "fetch", return_value=page(1, [row])):
+            with self.assertRaises(ValueError):
+                list(feeds.urban_youth("3"))
+            with self.assertRaises(ValueError):
+                list(feeds.urban_youth("2"))

@@ -17,6 +17,8 @@ const providers = {
     "World Development Indicators for India. Different agencies supply the underlying series, so the latest year varies by measure."],
   ev: ["IEA via Our World in Data", "https://ourworldindata.org/electric-car-sales",
     "Annual India data from the International Energy Agency’s Global EV Outlook, processed by Our World in Data. Sales are a flow, distinct from the total number of cars in use."],
+  plfs: ["MoSPI · PLFS", "https://mospi.gov.in/uploads/publications_reports/publications_reports1797330065513_2b33cfec-5b9e-4518-8091-9a50c8b04506_Monthly_Bulletin_Nov_2026.pdf",
+    "India’s Periodic Labour Force Survey uses current weekly status. The monthly series began in April 2025. Sampling variation and seasonal patterns affect single-month comparisons."],
   wiki: ["Wikimedia", "https://stats.wikimedia.org/",
     "Language editions across all countries and access methods. Views include repeat visits and exclude traffic classified as automated."],
 };
@@ -28,18 +30,85 @@ const headings = {
   Energy: "Energy & electrification", Work: "Work & the economy", Society: "Digital life & education",
 };
 
+// Scope describes what was selected, independently of the publisher's location.
+const coverageTypes = {india: "In India", linked: "India-linked", world: "Worldwide"};
+
+function coverageFor(id, source, ref) {
+  const india = (label, detail) => ({group:"india", label, detail});
+  const linked = (label, detail) => ({group:"linked", label, detail});
+  const world = (label, detail) => ({group:"world", label, detail});
+  switch (source) {
+    case "topic":
+    case "language":
+    case "github":
+      if (id === "repos") return linked("India by maintainer location",
+        "GitHub uses the most common location among members with triage access or higher. Other contributors can be anywhere.");
+      if (id === "orgs") return linked("India by member location",
+        "GitHub uses the most common location of organisation members. This can differ from the organisation’s legal headquarters.");
+      return india("Developers in India",
+        "GitHub estimates each developer’s location from their most frequent daily IP location. The project can be based anywhere.");
+    case "openalex":
+      return linked("Indian institutional affiliation",
+        "Each work counts once if any author lists an Indian institution. International collaborations qualify, even if most authors work abroad.");
+    case "it":
+      return world("Worldwide · 5 Indian firms",
+        "The figures combine worldwide operations of TCS, Infosys, HCLTech, Wipro and Tech Mahindra. They cannot isolate jobs in India.");
+    case "firm":
+      return world("Worldwide · Indian IT firm",
+        "The company reports staff across all countries. A rise or fall can reflect changes outside India.");
+    case "hub":
+      return linked(ref.endsWith("/ai4bharat") ? "Indian organisation · AI4Bharat" : "Indian organisation · Sarvam AI",
+        "The filter selects one organisation’s account. Contributors and users can be anywhere. Multiple variants of one model may each have a repository.");
+    case "wiki":
+      return world(`Worldwide · ${{hi:"Hindi", ta:"Tamil", mr:"Marathi"}[ref]} edition`,
+        "The language of the Wikipedia edition determines inclusion. Views from outside India count, and readers in India also use other editions.");
+    case "npci":
+      return linked("India’s UPI network",
+        "Coverage follows the payments network. These figures do not identify a user’s location or nationality.");
+    case "trade":
+      return india("Imports into India",
+        "India is the reporting importer. Purchases from all trading partners are included. Prices and product mix affect the value.");
+    case "ember":
+      return india("India’s power system",
+        "These are India-wide electricity figures across all uses. They cannot isolate electricity use by AI or data centres.");
+    case "ev":
+      return india("Car sales in India",
+        "The figures cover annual new car sales in the Indian market. Cars already on the road are outside this measure.");
+    case "plfs":
+      return india("Urban India · ages 15–29",
+        "MoSPI surveys urban residents across India. These three monthly estimates share the same survey and do not isolate AI-exposed jobs.");
+    case "bank":
+      if (id === "servers") return india("Hosting location in India",
+        "Hosting location can differ from the location of the website owner and its visitors.");
+      if (id === "youth") return india("All India · ages 15–24",
+        "This modelled annual estimate includes urban and rural residents. The monthly urban survey uses ages 15–29.");
+      if (["ict", "ictShare", "tech", "ictGoods"].includes(id)) return india("Exports from India",
+        "India is the exporting economy. Its customers can be in any country.");
+      if (id === "ictImports") return india("Imports into India",
+        "India is the importing economy. Suppliers can be in any country.");
+      return india("India · National estimate",
+        "The World Bank reports this series for India as a whole. The latest available year depends on the underlying agency.");
+    default:
+      throw new Error("Missing coverage for " + source);
+  }
+}
+
+
 function entry([id, title, section, source, ref, unit, note]) {
+  const scope = coverageFor(id, source, ref);
   const provider = ({topic:"github", language:"github", firm:"it"})[source] || source;
   let url = providers[provider][1];
   if (provider === "github") {
     const file = source === "github" ? ref : source + "s";
     url = `https://github.com/github/innovationgraph/blob/main/data/${file}.csv`;
     if (source === "topic" && !note) {
-      note = `Distinct developers in India who pushed to at least one public repository tagged “${ref}” during the quarter. Owners choose these tags. Changes in tagging or platform participation can affect the count.`;
+      note = `GitHub counts each developer once per quarter if they push code to a public repository tagged “${ref}”. Project owners choose the tags. A developer can appear under several topics.`;
     }
     if (source === "language") {
       note = `Developers in India who pushed to a public repository containing ${ref} during the quarter. Their own contribution could be in any language in that repository.`;
     }
+  } else if (provider === "plfs") {
+    url = `https://api.mospi.gov.in/api/plfs/getData?indicator_code=${ref}&frequency_code=3&limit=200&page=1`;
   } else if (provider === "openalex") {
     url = "https://api.openalex.org/works?filter=institutions.country_code:IN," + encodeURIComponent(ref) + "&group_by=publication_year";
   } else if (provider === "bank") {
@@ -47,7 +116,7 @@ function entry([id, title, section, source, ref, unit, note]) {
   } else if (provider === "hub") {
     const [kind, author] = ref.split("/");
     url = `https://huggingface.co/${author}/${kind}`;
-    note = `Publicly listed ${kind === "models" ? "model" : "dataset"} repositories on the ${author === "ai4bharat" ? "AI4Bharat" : "Sarvam AI"} account created by each quarter end. One release can include multiple language variants. This measures the size of the public catalogue.`;
+    note = `Cumulative count of ${kind === "models" ? "model" : "dataset"} repositories that are still publicly listed on the ${author === "ai4bharat" ? "AI4Bharat" : "Sarvam AI"} account, grouped by their creation quarter. Removing a repository can change past counts.`;
   } else if (provider === "trade") {
     note = `HS ${ref}. ${note}`;
     url = `https://comtradeapi.un.org/public/v1/preview/C/A/HS?period=${window.INDIA_DATA.series[id] ? Object.keys(window.INDIA_DATA.series[id].points).at(-1).slice(0,4) : ""}&cmdCode=${ref}&flowCode=M&reporterCode=699&partnerCode=0&partner2Code=0&customsCode=C00&motCode=0`;
@@ -63,7 +132,7 @@ function entry([id, title, section, source, ref, unit, note]) {
   const record = window.INDIA_DATA.series[id];
   const data = Object.entries(record?.points || {}).map(([period, value]) => ({period, value}));
   const state = ["failed", "overdue", "unchanged"].find(key => window.INDIA_DATA[key]?.includes(id)) || "updated";
-  return {id, title, section, provider, unit, note, url, data, state,
+  return {id, title, section, provider, scope, unit, note, url, data, state,
     step: record?.step, checked: record?.checked, changed: record?.changed};
 }
 
