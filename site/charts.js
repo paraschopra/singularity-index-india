@@ -101,15 +101,15 @@ function eventPosition(date) {
   return monthIndex(date.slice(0, 7)) - 1 + day / new Date(year, month, 0).getDate();
 }
 
+// In date order, so each visible date range gets only its latest launch.
 const launches = [
-  {date:"2022-11-30", name:"ChatGPT", title:"ChatGPT launch", key:"chatgpt"},
-  {date:"2025-02-24", name:"Claude Code", title:"Claude Code preview", key:"claude"},
-  {date:"2025-10-06", name:"Codex GA", title:"Codex general availability", key:"codex"},
+  {date:"2022-11-30", label:"ChatGPT launch", key:"chatgpt"},
+  {date:"2025-02-24", label:"Claude Code launch", key:"claude"},
+  {date:"2025-10-06", label:"Codex launch", key:"codex"},
 ];
 
-function eventsInRange(item, start, end) {
-  return launches.filter(event => {
-    if (item && item.provider !== "github" && event.key !== "chatgpt") return false;
+function latestLaunch(start, end) {
+  return launches.findLast(event => {
     const at = eventPosition(event.date);
     return at >= start && at <= end;
   });
@@ -132,8 +132,8 @@ function plot(container, item, lines) {
   const labelSize = Math.min(19, Math.max(15, width / 55));
   const right = width - (direct ? Math.ceil(labelSize * 10.6 + 12) : 10);
   const start = monthIndex(values[0].period), end = monthIndex(values.at(-1).period);
-  const events = eventsInRange(item,start,end);
-  const top = item?.lines && events.length ? 26 : 10, bottom = height - size - 13;
+  const event = latestLaunch(start, end);
+  const top = event && !hero ? 26 : 10, bottom = height - size - 13;
   const x = month => left + (month - start) / (end - start) * (right - left);
   const y = value => bottom - (value - base) / (limit - base) * (bottom - top);
   const pieces = [];
@@ -165,25 +165,21 @@ function plot(container, item, lines) {
   }
   const interactive = hero || container.classList.contains("expanded");
   let annotation = "";
-  for (const event of events) {
+  if (event) {
     const at = x(eventPosition(event.date));
-    const codex = event.key === "codex";
-    const claude = event.key === "claude";
-    const label = codex && hero ? (width > 600 ? "Codex GA · Q4 2025" : "Codex GA · Q4 ’25") :
-      event.key === "chatgpt" && width > 400 ? "ChatGPT launch" : event.name;
-    const offset = claude && events.length > 1 ? (interactive ? 31 : size * 1.55) : 0;
+    const label = event.label;
     const leftSide = at - left > (label.length * .52 + (interactive ? 2 : 1)) * size;
     const anchor = leftSide ? "end" : "start";
     const delta = leftSide ? -5 : 5;
     rule(at, 10, at, bottom, "marker " + event.key + "-marker");
     if (interactive) {
       const side = leftSide ? "right:" + (width - at + 5) : "left:" + (at + 5);
-      const title = event.title + " · " + event.date;
+      const title = label + " · " + event.date;
       annotation += `<a href="#q4-2025" class="quarter-link ${event.key}-label"
-        style="${side}px;font-size:${size}px;top:${10 + offset + size * .8 - 14}px"
-        title="${title}" aria-label="${title}. View timeline and comparison.">${label}${codex ? icon("info") : ""}</a>`;
+        style="${side}px;font-size:${size}px;top:${10 + size * .8 - 14}px"
+        title="${title}" aria-label="${title}. View timeline and comparison.">${label} ${icon("info")}</a>`;
     } else {
-      textAt(at + delta, 10 + offset + size * 1.12, label, anchor,
+      textAt(at + delta, 10 + size * 1.12, label, anchor,
         `class="launch ${event.key}-label" font-size="${size * .96}"`);
     }
   }
@@ -221,7 +217,7 @@ function plot(container, item, lines) {
     ${pieces.join("")}<g class="cursor"></g></svg>${annotation}<div class="tip" role="status" hidden></div>`;
   if (container.hasAttribute("tabindex")) {
     container.setAttribute("role", "group");
-    const hint = events.map(e => " " + e.title + " " + e.date + ".").join("");
+    const hint = event ? " " + event.label + " " + event.date + "." : "";
     container.setAttribute("aria-label", summary + ". Use left and right arrows to read values." + hint);
   }
   const tip = container.querySelector(".tip");

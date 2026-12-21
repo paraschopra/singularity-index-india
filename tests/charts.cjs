@@ -56,12 +56,15 @@ for (const file of ["jobs.js","catalog.js","charts.js"]) {
 }
 assert.ok(!fallback.compare(0).some(line => line.id === "ml"));
 assert.equal(vm.runInContext("byId.get('pushes')?.state",fallback),sandbox.window.INDIA_DATA.series.pushes ? 'failed' : undefined);
-const { eventsInRange, eventPosition, monthIndex, quarterChange } = sandbox;
-const events = (provider, from, to) => eventsInRange({provider},monthIndex(from),monthIndex(to)).map(e => e.date).join();
-assert.equal(events("github", "2022-06", "2026-03"),"2022-11-30,2025-02-24,2025-10-06");
-assert.equal(events("github", "2025-03", "2025-12"),"2025-10-06");
-assert.equal(events("github", "2025-03", "2025-09"),"");
-assert.equal(events("ember", "2022-06", "2026-03"),"2022-11-30");
+const { latestLaunch, eventPosition, monthIndex, quarterChange } = sandbox;
+const marker = (from, to) => latestLaunch(monthIndex(from),monthIndex(to))?.label;
+assert.equal(marker("2022-06","2026-03"), "Codex launch");
+assert.equal(marker("2022-06","2025-09"), "Claude Code launch");
+assert.equal(marker("2022-06","2025-01"), "ChatGPT launch");
+assert.equal(marker("2022-11","2022-12"), "ChatGPT launch");
+assert.equal(marker("2025-03","2025-09"), undefined);
+assert.equal(marker("2025-10","2026-03"), undefined);
+assert.equal(marker("2020-01","2022-10"), undefined);
 assert.equal(eventPosition("2022-11-30"),monthIndex("2022-11"));
 assert.ok(eventPosition("2025-10-06") < monthIndex("2025-10"));
 assert.equal(quarterChange("unknown", "2026-03"), null);
