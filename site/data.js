@@ -1,6 +1,15 @@
 window.INDIA_DATA = {
   "checked": "2026-12-21",
-  "failed": [],
+  "failed": [
+    "staff",
+    "revenue",
+    "tcs",
+    "infosys",
+    "hcl",
+    "wipro",
+    "techm",
+    "itSales"
+  ],
   "overdue": [],
   "series": {
     "agents": {
@@ -3794,9 +3803,11 @@ window.INDIA_DATA = {
     "nlp",
     "vision",
     "rag",
-    "staff",
-    "revenue",
     "ict",
+    "rnd",
+    "rndSpend",
+    "rndPrivate",
+    "aiGlobal",
     "intlAI",
     "openAIWorks",
     "bharatDatasets",
@@ -3857,12 +3868,6 @@ window.INDIA_DATA = {
     "productivity",
     "youth",
     "jobless",
-    "tcs",
-    "infosys",
-    "hcl",
-    "wipro",
-    "techm",
-    "itSales",
     "ictShare",
     "startups",
     "wages",
