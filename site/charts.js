@@ -166,6 +166,9 @@ function plot(container, item, lines) {
       lines.map(l => `<circle cx="${at}" cy="${y(l.data[index].value)}" r="4" fill="${l.color}" stroke="white"/>`).join("");
     tip.innerHTML = `<strong>${periodName(values[index].period, step)}</strong>` +
       lines.map(l => `<div>${hero ? l.name : ""} <b>${formatValue(l.data[index].value, unit, true)}</b></div>`).join("");
+    if (hero) {
+      tip.insertAdjacentHTML("beforeend", '<p class="comparison-note">Each line compares activity in India with Q4 2022. The first three count developers on tagged public projects. The last counts pushes.</p>');
+    }
     tip.hidden = false;
     const pos = at + tip.offsetWidth + 16 > width ? at - tip.offsetWidth - 12 : at + 12;
     tip.style.left = Math.max(0, pos) + "px";

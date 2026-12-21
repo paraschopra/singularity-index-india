@@ -97,6 +97,7 @@ h1 em {font-size:.875em;font-weight:500;letter-spacing:-.048em}
   font:14px/1.5 var(--sans);font-variant-numeric:tabular-nums;
   color:var(--ink);border:1px solid #777;background:var(--paper);
 }
+.comparison-note {margin-top:6px;padding-top:6px;border-top:1px solid var(--rule);color:var(--muted);font-size:12px;line-height:1.35;max-width:min(240px,70vw)}
 .tip div {display:flex;justify-content:space-between;gap:1em}
 .tip strong {font-size:13px;font-weight:400;color:var(--muted)}
 
@@ -118,14 +119,16 @@ h1 em {font-size:.875em;font-weight:500;letter-spacing:-.048em}
 .chart-grid {display:grid;grid-template-columns:repeat(3,1fr);column-gap:calc(2 * var(--gap));overflow:hidden}
 .indicator {
   padding:calc(var(--gap) * 1.24) 0 calc(var(--gap) * .95);min-width:0;position:relative;
-  text-decoration:none;display:block;color:inherit;
+  display:block;
 }
 .indicator::before,.indicator::after {content:"";position:absolute;background:var(--rule)}
 .indicator:before {top:var(--gap);bottom:.65em;left:calc(-1 * var(--gap));width:1px}
 .indicator:after {bottom:0;inset-inline:calc(-1 * var(--gap));height:1px}
-.indicator:focus-visible {outline-offset:-2px}
-.indicator:hover {color:inherit}
-.indicator:hover h3 {color:var(--orange)}
+.chart-link {display:block;text-decoration:none;color:inherit}
+.chart-link::before {content:"";position:absolute;inset:0}
+.chart-link:hover {color:inherit}
+.chart-link:focus-visible {outline-offset:1px}
+.indicator:has(.chart-link:hover, .chart-link:focus-visible) h3 {color:var(--orange)}
 h2,.indicator h3 {font:600 clamp(22px,2.07vw,33px)/1.16 var(--serif);letter-spacing:-.028em;gap:.25em}
 .indicator h3 svg {width:.68em;height:.68em;stroke-width:1.45;margin-right:.2em;align-self:flex-start}
 .reading {gap:.75em;margin:.24em 0 .95em;font:clamp(15px,1.27vw,20px)/1.2 var(--text);white-space:nowrap}
@@ -137,6 +140,46 @@ h2,.indicator h3 {font:600 clamp(22px,2.07vw,33px)/1.16 var(--serif);letter-spac
 .indicator .plot {height:clamp(150px,11.85vw,200px)}
 .indicator small,#comparison-status {font-size:13px;color:#934416}
 .indicator h3 {margin:0}
+.indicator {scroll-margin-top:105px}
+.scope,.detail-coverage {font:500 clamp(13px,1.02vw,15px)/1.35 var(--sans);color:#35586a}
+[data-scope=linked] {color:#82501c}
+[data-scope=world] {color:#704766}
+.scope {
+  display:flex;align-items:center;gap:6px;position:relative;z-index:1;
+  min-height:32px;margin:-2px 0 7px;text-align:left;
+}
+.scope:hover,.scope[aria-expanded=true] {text-decoration:underline;text-underline-offset:3px}
+.scope svg {width:16px;height:16px}
+.preview {
+  z-index:6;position:fixed;width:min(360px,44vw);padding:18px 20px;
+  background:var(--paper);border:1px solid #79776f;box-shadow:0 5px 18px #1111;
+  font:15px/1.45 var(--sans);pointer-events:none;max-height:calc(100dvh - 24px);overflow:auto;
+}
+.preview strong {display:block;font:600 22px/1.15 var(--serif);letter-spacing:-.025em}
+.preview span {color:var(--muted);font-weight:500;font-size:14px}
+.preview p {margin-top:.7em}
+.preview-source {border-top:1px solid var(--rule);padding-top:10px;margin-top:13px;font-size:13px;color:var(--muted)}
+.scope-detail {color:#494844}
+.detail-coverage {margin-top:17px}
+.source-row small {display:block;margin-top:2px;font-size:13px}
+.chart-key {display:flex;align-items:center;gap:1.25em;justify-content:space-between}
+#indicators>.chart-key {padding:14px 0}
+#coverage {
+  background:var(--paper);color:var(--ink);font:15px var(--sans);
+  border:1px solid var(--rule);border-radius:3px;padding:5px 6px;cursor:pointer;
+}
+@media(max-width:680px) {
+  .scope {min-height:39px;margin-bottom:4px;font-size:14px}
+  .preview {position:static;width:100%;padding:0 0 14px;border:none;box-shadow:none;pointer-events:auto;max-height:none}
+  .preview strong,.preview span {display:none}
+  .preview p:first-of-type {margin-top:0}
+  .chart-key {width:100%;gap:8px;flex-wrap:wrap}
+  #coverage {font-size:14px;min-height:34px;padding:4px}
+}
+@media(max-width:370px) {
+  .chart-key a {font-size:12px}
+  .chart-key .key-dot.unchanged {margin-left:10px}
+}
 .group-heading,.chart-key a {display:flex;align-items:center}
 .group-heading {justify-content:space-between;gap:9px;flex-wrap:wrap;padding:1.15em 0 .78em;border-bottom:1px solid var(--rule)}
 .group-heading h2 {font:italic 500 clamp(24px,1.9vw,31px)/1.08 var(--serif);letter-spacing:-.025em;gap:.45em}

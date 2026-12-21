@@ -16,6 +16,18 @@ for (const item of catalog) {
   const max = Math.max(...item.data.map(d => d.value));
   assert.ok(yScale(max).limit >= max);
 }
+const registry = vm.runInContext("registry", sandbox);
+for (const item of registry) {
+  assert.ok(["india", "linked", "world"].includes(item.scope.group), item.id);
+  assert.ok(item.scope.label && item.scope.detail.length > 30, item.id);
+}
+for (const [id, group] of Object.entries({
+  vision:"india", visionWorks:"linked", staff:"world", tcs:"world", hindi:"world",
+  sarvamModels:"linked", upi:"linked", repos:"linked", urbanEmployment:"india",
+  urbanUnemployment:"india", urbanParticipation:"india",
+})) {
+  assert.equal(registry.find(item => item.id === id).scope.group, group, id);
+}
 const all = compare(0);
 for (const line of all) {
   assert.equal(line.data.find(d => d.period === "2022-12").value, 1);

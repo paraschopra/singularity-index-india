@@ -22,6 +22,7 @@
     <symbol id="download" viewBox="0 0 24 24"><path d="M12 2v14m-6-6 6 6 6-6M2 15v6h20v-6"/></symbol>
     <symbol id="magnify" viewBox="0 0 24 24"><circle cx="10" cy="10" r="8"/><path d="m16 16 6 6"/></symbol>
     <symbol id="close" viewBox="0 0 24 24"><path d="m4 4 16 16M4 20 20 4"/></symbol>
+    <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path stroke-linecap="round" d="M12 11v5m0-9v.5"/></symbol>
     <symbol id="up" viewBox="0 0 24 24"><path d="M12 22V2M4 10l8-8 8 8"/></symbol>
   </svg>
   <header>
@@ -65,6 +66,9 @@
     </div>
     <span id="results" class="sr-only" role="status"></span>
     <div class="chart-key">
+      <select id="coverage" aria-label="Filter charts by geographic coverage">
+        <option value="">All coverage</option>
+      </select>
       <a href="#methodology" aria-label="How to read chart updates"><span class="key-dot"></span>Updated <span class="key-dot unchanged"></span>No new data</a>
     </div>
     <div id="indicators"></div>
@@ -84,6 +88,11 @@
   </dialog>
   <template id="method">
     <p>Which trends picked up speed as AI tools spread, and which were already moving? The dashed line marks <a href="https://openai.com/index/chatgpt/">ChatGPT’s launch on 30 November 2022</a>. Timing alone cannot tell us what caused a change.</p>
+    <h3>Which charts measure India?</h3>
+    <p><b>In India</b> covers people, activities or markets located in India. GitHub uses location signals from IP addresses. A developer in India can contribute to a project anywhere in the world.</p>
+    <p><b>India-linked</b> covers papers with an Indian affiliation, repositories and organisations assigned by member location, public catalogues of Indian AI teams and India’s UPI network. Some people involved may live abroad.</p>
+    <p><b>Worldwide</b> covers the global operations of Indian IT companies and worldwide pageviews of individual Wikipedia language editions.</p>
+    <p>The coverage filter applies to the chart grid. Hover over a chart or tap the line below its title to see how the source counts it. Select the chart to open its full history.</p>
     <h3>Reading the comparison</h3>
     <p>Each line divides a quarter’s value by its own Q4 2022 value. A reading of 2× means twice that level. The base quarter includes the launch. Changing the time range keeps the same base.</p>
     <p>The overview uses GitHub’s public activity in India. Three lines count developers who pushed to repositories tagged <em>nlp</em> (natural language processing), <em>automation</em> or <em>machine-learning</em>. The fourth counts all public pushes. Each line ends at the latest quarter shared by the displayed series.</p>

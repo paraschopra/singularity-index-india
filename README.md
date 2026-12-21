@@ -2,13 +2,21 @@
 
 [Explore the charts](https://paraschopra.github.io/singularity-index-india/) · [Data sources and candidates](SOURCES.md) · [Update history](https://github.com/paraschopra/singularity-index-india/commits/main/site/data.js)
 
-A static collection of 100 charts about AI, software, energy, the economy and society in India. Inspired by [Will DePue’s Singularity Index](https://singularity-index.org/). This is an independent project.
+A static collection of 103 charts about AI, software, energy, the economy and society in India. Inspired by [Will DePue’s Singularity Index](https://singularity-index.org/). This is an independent project.
 
-The first 18 charts cover AI project activity, research, public model repositories, automation and the Indian IT industry. Another 82 charts give context across research, software, hardware, electricity, work and society. The sections reflect relevance, regardless of whether a series grew or shrank.
+The first 18 charts cover AI project activity, research, public model repositories, automation and the Indian IT industry. Another 85 charts give context across research, software, hardware, electricity, work and society. The sections reflect relevance, regardless of whether a series grew or shrank.
 
 The overview compares public GitHub activity in India. It shows developers who pushed to projects tagged `nlp`, `automation` and `machine-learning`, alongside the number of public pushes. Each series is divided by its own Q4 2022 reading. The comparison ends at the latest shared quarter. Individual charts show the latest complete period in their own source.
 
 A vertical line marks the [launch of ChatGPT](https://openai.com/index/chatgpt/). The base quarter includes the launch. Weather, adoption of digital infrastructure, platform policies, coverage and business cycles can all shift the indicators. The charts are descriptive and share some underlying data.
+
+## Geographic coverage
+
+Each chart has a coverage label. Hover over a chart, focus the chart link with the keyboard or tap the coverage label for its definition, source and reporting interval. Use **All coverage** to filter the chart grid. Downloads include each chart’s coverage and geographic basis.
+
+- **In India** measures people, markets or activity located in India. For GitHub contributors this refers to the developer’s estimated location.
+- **India-linked** selects by affiliation, member location, organisation or payment network. Research includes international collaborations with an Indian institution.
+- **Worldwide** covers the global operations of Indian firms and the global readership of Wikipedia language editions.
 
 ## Reading the markers
 
@@ -42,7 +50,7 @@ node tests/charts.cjs
 - Each successful check records an India-local date. The workflow commits changes to `site/data.js` and publishes only `site/` to GitHub Pages. Historical values can change when a publisher revises a release. Inspect the Git diff for those revisions.
 - An unavailable source produces a workflow warning. Each run retries all sources. Even if all requests fail, the saved snapshot can publish with the affected charts marked. A first-time failure with no saved readings is listed in Sources and omitted from charts until it succeeds. Without any usable snapshot, or if verification fails, the existing site stays in place. The refresh has a nine-minute request budget to leave time for validation and deployment.
 - The OpenAlex requests can run without a key. If shared request limits become an issue, set the optional `OPENALEX_API_KEY` repository secret or local environment variable. The key is used only during refresh.
-- To add a series, add a row to [site/indicators.js](site/indicators.js) with the ID, title, section, source, query or field, unit and note. Both Python and the browser use this registry. Add any new collectors in `refresh.py`, source descriptions in `site/catalog.js`, and update the tests and [source guide](SOURCES.md).
+- To add a series, add a row to [site/indicators.js](site/indicators.js) with the ID, title, section, source, query or field, unit and note. Both Python and the browser use this registry. Add any new collectors in `refresh.py`, source descriptions and geographic coverage in `site/catalog.js`, and update the tests and [source guide](SOURCES.md).
 
 ## Credits
 

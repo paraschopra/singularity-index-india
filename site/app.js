@@ -1,6 +1,7 @@
 const $ = selector => document.querySelector(selector);
 const snapshot = window.INDIA_DATA;
 const search = $(".search input");
+const coverage = $("#coverage");
 const dialog = $("dialog");
 const grid = $("#indicators");
 let category = 0;
@@ -32,10 +33,10 @@ if (snapshot.failed.length) {
 }
 
 function download(items, name) {
-  const rows = [["Indicator", "Reporting period", "Period ending month", "Value", "Unit", "Source", "URL", "Last successful check", "Last change", "Status"]];
+  const rows = [["Indicator", "Coverage", "Geographic basis", "Reporting period", "Period ending month", "Value", "Unit", "Source", "URL", "Last successful check", "Last change", "Status"]];
   for (const item of items) {
     for (const {period, value} of item.data) {
-      rows.push([item.title, periodName(period, item.step), period, value, item.unit,
+      rows.push([item.title, coverageTypes[item.scope.group], item.scope.label, periodName(period, item.step), period, value, item.unit,
         providers[item.provider][0], item.url, item.checked, item.changed, statusOf(item)]);
     }
   }
@@ -85,29 +86,132 @@ function drawCards() {
   }
 }
 
-function card(item) {
-  const name = statusOf(item);
-  return `<a class="indicator" href="#${item.id}" aria-label="${item.title}, ${periodOf(item)}, ${formatValue(item.data.at(-1).value, item.unit)}. ${name}. Open chart">
-    <h3>${item.title} ${icon("arrow")}</h3>
-    ${reading(item)}
-    <div class="plot" data-id="${item.id}"></div>
-    ${needsNote(item) ? `<small>${name} · ${item.state === "failed" ? "last successful check " + dateLabel(item.checked) : "awaiting a newer period"}</small>` : ""}
-  </a>`;
+function description(item) {
+  const cadence = {1:"Monthly", 3:"Quarterly", 12:"Annual"}[item.step];
+  return `<p>${item.note}</p>
+    <p class="scope-detail">${item.scope.detail}</p>
+    <div class="preview-source">${providers[item.provider][0]} · ${cadence}<br>${periodName(item.data[0].period, item.step)} – ${periodOf(item)}</div>`;
 }
 
+function card(item) {
+  const status = statusOf(item);
+  const label = item.scope.label;
+  const noteId = "note-" + item.id;
+  return `<article class="indicator" data-chart="${item.id}">
+    <h3>${item.title} ${icon("arrow")}</h3>
+    <button class="scope" data-scope="${item.scope.group}" aria-controls="${noteId}" aria-expanded="false" aria-label="About ${item.title}. ${label}">
+      ${label} ${icon("info")}
+    </button>
+    <div id="${noteId}" class="preview" hidden>
+      <strong>${item.title}</strong>
+      <span>${label}</span>
+      ${description(item)}
+    </div>
+    <a class="chart-link" href="#${item.id}" aria-describedby="${noteId}" aria-label="${item.title}, ${label}, ${periodOf(item)}, ${formatValue(item.data.at(-1).value, item.unit)}. ${status}. Open chart">
+      ${reading(item)}
+      <div class="plot" data-id="${item.id}"></div>
+      ${needsNote(item) ? `<small>${status} · ${item.state === "failed" ? "last successful check " + dateLabel(item.checked) : "awaiting a newer period"}</small>` : ""}
+    </a>
+  </article>`;
+}
+
+// Keep the plot clear for inspecting values. In a single column the same
+// description expands under the coverage button, without covering the chart.
+let activeCard = null;
+let hoverTimer;
+let pinned = false;
+function hidePreview() {
+  clearTimeout(hoverTimer);
+  if (!activeCard) return;
+  activeCard.querySelector(".preview").hidden = true;
+  activeCard.querySelector(".scope").setAttribute("aria-expanded", "false");
+  activeCard = null;
+  pinned = false;
+}
+
+function showPreview(card, pin = false) {
+  hidePreview();
+  activeCard = card;
+  pinned = pin;
+  card.querySelector(".scope").setAttribute("aria-expanded", "true");
+  card.querySelector(".preview").hidden = false;
+  positionPreview(card);
+}
+
+function positionPreview(card) {
+  const preview = card.querySelector(".preview");
+  if (getComputedStyle(preview).position !== "fixed") return;
+  const box = card.getBoundingClientRect();
+  if (box.bottom < 0 || box.top > innerHeight) return hidePreview();
+  const gutter = 12;
+  const left = box.left > innerWidth - box.right
+    ? box.left - preview.offsetWidth - gutter : box.right + gutter;
+  const top = Math.min(box.top + 8, innerHeight - preview.offsetHeight - gutter);
+  preview.style.left = Math.max(gutter, Math.min(left, innerWidth - preview.offsetWidth - gutter)) + "px";
+  preview.style.top = Math.max(gutter, top) + "px";
+}
+
+function attachPreviews() {
+  for (const card of grid.querySelectorAll(".indicator")) {
+    const button = card.querySelector(".scope");
+    const link = card.querySelector(".chart-link");
+    card.onpointerenter = event => {
+      if (event.pointerType !== "mouse" || innerWidth <= 680 || pinned) return;
+      clearTimeout(hoverTimer);
+      hoverTimer = setTimeout(() => showPreview(card), 320);
+    };
+    card.onpointerleave = () => {
+      clearTimeout(hoverTimer);
+      if (card === activeCard && !pinned && !card.matches(":focus-within")) hidePreview();
+    };
+    button.onclick = () => {
+      if (activeCard === card && pinned) hidePreview();
+      else showPreview(card, true);
+    };
+    // Keyboard focus reveals the same information as hover. On touch the
+    // button, separate from the full-chart link, is the explicit toggle.
+    link.onfocus = () => requestAnimationFrame(() => {
+      if (link.matches(":focus-visible") && innerWidth > 680 && !dialog.open) showPreview(card);
+    });
+    card.onfocusout = event => {
+      if (activeCard === card && !card.contains(event.relatedTarget)) hidePreview();
+    };
+  }
+}
+document.addEventListener("pointerdown", event => {
+  if (activeCard && !activeCard.contains(event.target)) hidePreview();
+});
+document.addEventListener("keydown", event => {
+  if (event.key === "Escape" && !dialog.open && activeCard) {
+    event.preventDefault();
+    hidePreview();
+  }
+});
+window.addEventListener("scroll", () => {
+  clearTimeout(hoverTimer);
+  if (!activeCard || innerWidth <= 680) return;
+  if (activeCard.querySelector(".chart-link:focus-visible") || pinned) positionPreview(activeCard);
+  else hidePreview();
+}, {passive:true});
+
 function filterIndicators() {
+  hidePreview();
   const terms = search.value.toLowerCase().trim().split(/\s+/);
   const results = catalog.filter(item => {
     if (category && item.section !== categories[category]) return false;
-    const text = [item.title, item.note, headings[item.section], providers[item.provider][0]].join(" ").toLowerCase();
+    if (coverage.value && coverage.value !== item.scope.group) return false;
+    const text = [item.title, item.note, item.scope.label, coverageTypes[item.scope.group], headings[item.section], providers[item.provider][0]].join(" ").toLowerCase();
     return terms.every(term => term === "ai" ? /\bai\b|artificial intelligence|ai4bharat/.test(text) : text.includes(term));
   });
   for (const button of $("#categories").children) {
     button.setAttribute("aria-pressed", Number(button.dataset.category) === category);
   }
+  const allCount = coverage.value ? catalog.filter(item => item.scope.group === coverage.value).length : catalog.length;
+  $("#categories button").textContent = "All " + allCount;
   $("#results").textContent = results.length + " charts";
   $("#empty").hidden = results.length !== 0;
   const key = $(".chart-key");
+  const refocus = document.activeElement === coverage;
   grid.innerHTML = categories.slice(1).map((section, i) => {
     const items = results.filter(item => item.section === section);
     if (!items.length) return "";
@@ -119,9 +223,15 @@ function filterIndicators() {
     </section>`;
   }).join("");
   (grid.querySelector(".group-heading") || grid).append(key);
-  key.hidden = !results.length;
+  if (refocus) coverage.focus({preventScroll: true});
+  attachPreviews();
   drawCards();
 }
+
+for (const [key, label] of Object.entries(coverageTypes)) {
+  coverage.add(new Option(label, key));
+}
+coverage.onchange = () => { filterIndicators(); revealTop(); };
 
 $("#categories").innerHTML = categories.map((name,i) =>
   `<button data-category="${i}">${i ? name : "All " + catalog.length}</button>`).join("");
@@ -147,11 +257,13 @@ search.oninput = () => { filterIndicators(); revealTop(); };
 $("#empty button").onclick = () => {
   search.value = "";
   category = 0;
+  coverage.value = "";
   filterIndicators();
-  search.focus();
+  revealTop();
+  $("#categories button").focus({preventScroll: true});
 };
 document.addEventListener("keydown", event => {
-  if (event.metaKey || event.ctrlKey || event.altKey || dialog.open) return;
+  if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || dialog.open) return;
   if (event.key === "/" && event.target !== search) {
     event.preventDefault();
     search.focus();
@@ -177,7 +289,7 @@ function sourceList() {
       <h3><a href="${url}">${name} ${icon("arrow")}</a></h3>
       <p>${description}</p>
       ${items.map(item => `<a class="source-row" href="#${item.id}">
-        <span>${item.title}${needsNote(item) ? " · " + statusOf(item) : ""}</span><span>${periodOf(item)}</span>
+        <span>${item.title}${needsNote(item) ? " · " + statusOf(item) : ""}<small>${item.scope.label}</small></span><span>${periodOf(item)}</span>
       </a>`).join("")}
     </section>`;
   }).join("") + '<a href="https://github.com/paraschopra/singularity-index-india/blob/main/SOURCES.md">More sources under consideration</a>';
@@ -185,9 +297,11 @@ function sourceList() {
 
 function details(item) {
   const [name, url, description] = providers[item.provider];
-  return `${reading(item)}
+  return `<div class="detail-coverage" data-scope="${item.scope.group}">${item.scope.label}</div>
+    ${reading(item)}
     <div class="plot expanded" data-id="${item.id}" tabindex="0"></div>
     <p>${item.note}</p>
+    <p class="scope-detail">${item.scope.detail}</p>
     <div class="citation">
       <a href="${item.url}">${name} ${icon("arrow")}</a>
       <span>${statusOf(item)}</span>
@@ -214,6 +328,7 @@ function drawDetails() {
 }
 
 function route() {
+  hidePreview();
   const id = location.hash.slice(1);
   const item = catalog.find(item => item.id === id);
   if (!item && id !== "methodology" && id !== "sources") {
@@ -261,6 +376,7 @@ drawComparison();
 route();
 let pending;
 window.addEventListener("resize", () => {
+  hidePreview();
   cancelAnimationFrame(pending);
   pending = requestAnimationFrame(redraw);
 });

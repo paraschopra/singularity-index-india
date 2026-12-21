@@ -1,6 +1,6 @@
 const providers = {
   github: ["GitHub Innovation Graph", "https://github.com/github/innovationgraph/blob/main/docs/datasheet.md",
-    "Public activity only. GitHub assigns developers to economies by their most frequent daily location. It suppresses activity below 100 developers. Counts overlap across topics and languages."],
+    "GitHub covers public activity. It withholds activity figures below 100 developers. The same person can contribute to multiple topics or languages."],
   openalex: ["OpenAlex", "https://openalex.org/subfields/1702",
     "Works with at least one Indian institutional affiliation, including international collaborations. Title searches can overlap and extend beyond the AI subfield. Recent years change as indexing catches up."],
   hub: ["Hugging Face", "https://huggingface.co/docs/hub/repositories",
@@ -58,7 +58,7 @@ function coverageFor(id, source, ref) {
         "The company reports staff across all countries. A rise or fall can reflect changes outside India.");
     case "hub":
       return linked(ref.endsWith("/ai4bharat") ? "Indian organisation · AI4Bharat" : "Indian organisation · Sarvam AI",
-        "The filter selects one organisation’s account. Contributors and users can be anywhere. Multiple variants of one model may each have a repository.");
+        "Only this organisation’s account is included. Contributors and users can be anywhere, and each variant may have a separate repository.");
     case "wiki":
       return world(`Worldwide · ${{hi:"Hindi", ta:"Tamil", mr:"Marathi"}[ref]} edition`,
         "The language of the Wikipedia edition determines inclusion. Views from outside India count, and readers in India also use other editions.");
@@ -86,7 +86,7 @@ function coverageFor(id, source, ref) {
         "India is the exporting economy. Its customers can be in any country.");
       if (id === "ictImports") return india("Imports into India",
         "India is the importing economy. Suppliers can be in any country.");
-      return india("India · National estimate",
+      return india("India · National data",
         "The World Bank reports this series for India as a whole. The latest available year depends on the underlying agency.");
     default:
       throw new Error("Missing coverage for " + source);
