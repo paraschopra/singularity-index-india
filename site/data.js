@@ -1,6 +1,14 @@
 window.INDIA_DATA = {
   "checked": "2026-12-21",
-  "failed": [],
+  "failed": [
+    "robots",
+    "processors",
+    "memory",
+    "fabrication",
+    "processing",
+    "storage",
+    "network"
+  ],
   "overdue": [
     "rnd"
   ],
@@ -3624,7 +3632,6 @@ window.INDIA_DATA = {
     "genai",
     "bharatModels",
     "sarvamModels",
-    "robots",
     "nlp",
     "vision",
     "rag",
@@ -3665,12 +3672,6 @@ window.INDIA_DATA = {
     "transformers",
     "bots",
     "docker",
-    "processors",
-    "memory",
-    "fabrication",
-    "processing",
-    "storage",
-    "network",
     "ictImports",
     "ictGoods",
     "tech",
