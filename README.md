@@ -2,13 +2,22 @@
 
 [Explore the charts](https://paraschopra.github.io/singularity-index-india/) · [Data sources and candidates](SOURCES.md) · [Update history](https://github.com/paraschopra/singularity-index-india/commits/main/site/data.js)
 
-A static collection of 103 charts about AI, software, energy, the economy and society in India. Inspired by [Will DePue’s Singularity Index](https://singularity-index.org/). This is an independent project.
+A static collection of 109 charts about AI, software, energy, the economy and society in India. Inspired by [Will DePue’s Singularity Index](https://singularity-index.org/). This is an independent project.
 
-The first 18 charts cover AI project activity, research, public model repositories, automation and the Indian IT industry. Another 85 charts give context across research, software, hardware, electricity, work and society. The sections reflect relevance, regardless of whether a series grew or shrank.
+The first 18 charts cover AI project activity, research, public model repositories, automation and the Indian IT industry. Another 91 charts give context across research, software, hardware, electricity, work and society. The sections reflect relevance, regardless of whether a series grew or shrank.
 
 The overview compares public GitHub activity in India. It shows developers who pushed to projects tagged `nlp`, `automation` and `machine-learning`, alongside the number of public pushes. Each series is divided by its own Q4 2022 reading. The comparison ends at the latest shared quarter. Individual charts show the latest complete period in their own source.
 
-A vertical line marks the [launch of ChatGPT](https://openai.com/index/chatgpt/). The base quarter includes the launch. On GitHub plots, an orange marker identifies the end of Q4 2025. [The linked comparison](https://paraschopra.github.io/singularity-index-india/#q4-2025) calculates each change from the previous calendar quarter using the saved data. We chose the marker after seeing the rise. It is a visual reference, not a causal estimate. The cross-country and topic comparisons use [GitHub’s Q2 2026 data release](https://github.com/github/innovationgraph/tree/db6ccdf6a8938e10a4304447e3e302562fda3e64/data). We matched Indian topics reported in both Q4 2025 and Q1 2026 by exact tag. An unreported tag has no assumed value. Weather, adoption of digital infrastructure, platform policies, coverage and business cycles can all shift the indicators. The charts are descriptive and share some underlying data.
+A grey line marks the [launch of ChatGPT on 30 November 2022](https://openai.com/index/chatgpt/). The base quarter includes the launch. GitHub plots also mark [Claude Code’s limited preview on 24 February 2025](https://www.anthropic.com/news/claude-3-7-sonnet) in green and [general availability of the Codex cloud agent on 6 October 2025](https://openai.com/index/codex-now-generally-available/) in orange. Claude Code [became generally available on 22 May 2025](https://www.anthropic.com/news/claude-4). [The linked comparison](https://paraschopra.github.io/singularity-index-india/#q4-2025) calculates each change from the previous calendar quarter using the saved data. We selected the markers after seeing the data. Event dates alone cannot identify the cause of a change. The cross-country and topic comparisons use [GitHub’s Q2 2026 data release](https://github.com/github/innovationgraph/tree/db6ccdf6a8938e10a4304447e3e302562fda3e64/data). We matched Indian topics reported in both Q4 2025 and Q1 2026 by exact tag. An unreported tag has no assumed value. Weather, adoption of digital infrastructure, platform policies, coverage and business cycles can all shift the indicators. The charts are descriptive and share some underlying data.
+
+## Jobs comparisons
+
+[The Work section](https://paraschopra.github.io/singularity-index-india/#jobs) opens with six charts covering four questions. The chart notes explain the population, period, definition and reporting gaps. The tables include the all-age denominator for EPFO and the survey cell counts for unsmoothed PLFS estimates.
+
+- [Junior and senior hiring](https://paraschopra.github.io/singularity-index-india/#juniorHiring) compares JobSpeak growth for 0–3 and 16+ years of experience.
+- [AI hiring versus IT and BPO](https://paraschopra.github.io/singularity-index-india/#aiHiring) also shows the overall JobSpeak index growth rate. The categories overlap.
+- [EPF registrations](https://paraschopra.github.io/singularity-index-india/#epfoEntry) and [age shares](https://paraschopra.github.io/singularity-index-india/#epfoShare) use the same counts. The series is paused.
+- The [2021–24 quarterly](https://paraschopra.github.io/singularity-index-india/#exposureHistory) and [2025 monthly](https://paraschopra.github.io/singularity-index-india/#exposure2025) PLFS analyses compare employment in occupations with high and low AI exposure, by age. The sample design changed. The two charts are separate historical estimates.
 
 ## Geographic coverage
 
@@ -37,17 +46,19 @@ Press `/` to search, select a chart to open its source and data table, and use t
 
 ## Refresh and verify
 
-Use Python 3.12 and Node.js 22 or newer. No packages are required.
+Use Python 3.12 and Node.js 22 or newer. The core feeds and tests use standard libraries. To process a new JobSpeak PDF locally, install Tesseract with English support and run `pip install pypdfium2==5.15.2 Pillow==13.0.0`. The weekly workflow prepares these readers separately so missing PDF tools do not block other updates.
 
 ```sh
 python refresh.py
+python jobs.py
 python -m unittest discover -s tests
 node tests/charts.cjs
 ```
 
 - [The GitHub Actions workflow](.github/workflows/pages.yml) runs at 07:17 IST each Monday (01:47 UTC). The **Run workflow** button on `main` starts the same refresh on demand. Pushes to `main` test and deploy the checked-in snapshot.
 - `refresh.py` checks cadence, closed periods, ranges, gaps and lost history for each chart separately. Observations use the last month of their reporting period as a sorting key. Annual readings are annual figures even when the key ends in December.
-- Each successful check records an India-local date. The workflow commits changes to `site/data.js` and publishes only `site/` to GitHub Pages. Historical values can change when a publisher revises a release. Inspect the Git diff for those revisions.
+- `jobs.py` checks Info Edge, EPFO and the MoSPI survey catalogue. New individual JobSpeak months are added only when the date, layout, numerical checks and two OCR passes agree. A new survey file, an EPFO restart or a reporting-format change needs review before inclusion. Failed checks retry on the next run. The older quarterly PLFS series is closed.
+- Each successful check records an India-local date. The workflow commits changes to `site/data.js` and `site/job-data.js` and publishes only `site/` to GitHub Pages. Historical values can change when a publisher revises a release. Inspect the Git diff for those revisions.
 - An unavailable source produces a workflow warning. Each run retries all sources. Even if all requests fail, the saved snapshot can publish with the affected charts marked. A first-time failure with no saved readings is listed in Sources and omitted from charts until it succeeds. Without any usable snapshot, or if verification fails, the existing site stays in place. The refresh has a nine-minute request budget to leave time for validation and deployment.
 - The OpenAlex requests can run without a key. If shared request limits become an issue, set the optional `OPENALEX_API_KEY` repository secret or local environment variable. The key is used only during refresh.
 - To add a series, add a row to [site/indicators.js](site/indicators.js) with the ID, title, section, source, query or field, unit and note. Both Python and the browser use this registry. Add any new collectors in `refresh.py`, source descriptions and geographic coverage in `site/catalog.js`, and update the tests and [source guide](SOURCES.md).
