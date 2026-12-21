@@ -15,6 +15,7 @@ const needsNote = item => ["failed","overdue","review"].includes(item.state);
 const statusOf = item => statusLabels[item.state];
 
 function freshness(item) {
+  if (item.survey) return '<p class="freshness">One survey, fielded April–May 2026. This comparison stays fixed until another comparable survey is available.</p>';
   if (item.lines) {
     const text = {
       archive: "Historical comparison. We keep different survey designs separate.",
@@ -35,7 +36,7 @@ function freshness(item) {
   return `<p class="freshness">${description[item.state]}<br>Last successful check ${dateLabel(item.checked)} · Last recorded change ${dateLabel(item.changed)}</p>`;
 }
 
-const periodOf = item => periodName(item.data.at(-1).period, item.step) + (item.data.at(-1).estimated ? " est." : "");
+const periodOf = item => item.survey ? "Apr–May 2026" : periodName(item.data.at(-1).period, item.step) + (item.data.at(-1).estimated ? " est." : item.data.at(-1).provisional ? " provisional" : "");
 
 $("#checked").innerHTML = `Checked ${dateLabel(snapshot.checked)}`;
 const pendingCount = catalog.filter(item => item.lines && needsNote(item)).length + snapshot.failed.length;
@@ -68,13 +69,23 @@ function jobRows(item) {
   return rows.sort((a,b) => b.period.localeCompare(a.period));
 }
 
+function rowNote(row) {
+  if (row.provisional) return "Provisional publication year. Indexing incomplete.";
+  if (row.estimated) return "DST estimate";
+  if (row.shares) {
+    const s = row.shares;
+    return `Statcounter Global Stats, CC BY-SA 3.0. Referral shares: AI chatbot ${s.ai}%, search ${s.search}%, social ${s.social}%. Ratio from rounded shares.`;
+  }
+  return row.note || "";
+}
+
 function download(items, name) {
   const rows = [["Indicator","Coverage","Geographic basis","Reporting period","Period ending month","Value","Unit","Source","URL","Last successful check","Last change","Status","Series","All new EPF subscribers","Survey cell n","Notes"]];
   for (const item of items) {
     for (const row of item.lines ? jobRows(item) : item.data) {
       rows.push([item.title, coverageTypes[item.scope.group], item.scope.label, row.label || periodName(row.period, row.months || item.step),
-        row.period, row.value, item.unit, providers[item.provider][0], row.url || item.url, item.checked,
-        item.changed, statusOf(item),row.name || "",row.denominator || "",row.sample || "", row.estimated ? "DST estimate" : row.note || ""]);
+        row.provisional ? "" : row.period, row.value, item.unit, providers[item.provider][0], row.url || item.url, item.checked,
+        item.changed, statusOf(item),row.name || "",row.denominator || "",row.sample || "", rowNote(row)]);
     }
   }
   const csv = rows.map(row => row.map(v => '"' + String(v).replaceAll('"', '""') + '"').join(",")).join("\r\n");
@@ -121,6 +132,11 @@ function comparisonReading(item) {
 }
 
 function reading(item) {
+  if (item.survey) return '<div class="survey-heading">Used in the past 30 days <span>Apr–May 2026</span></div>';
+  if (item.provider === "statcounter") {
+    const ratio = formatValue(item.data.at(-1).value,item.unit);
+    return `<div class="reading"><span class="value">${ratio}</span><span class="ratio-unit">chatbot clicks per<br>10,000 search clicks</span><span class="period">${periodOf(item)}</span></div>`;
+  }
   if (item.lines) return comparisonReading(item);
   const latest = item.data.at(-1);
   const value = item.id === "rnd" ? latest.value.toFixed(2) + "%" : formatValue(latest.value, item.unit);
@@ -137,6 +153,7 @@ function drawCards() {
 }
 
 function description(item) {
+  if (item.survey) return `<p>${item.note}</p><p class="scope-detail">${item.scope.detail}</p><div class="preview-source">YouGov · April–May 2026</div>`;
   const cadence = item.provider === "diffusion" ? "Half-yearly, then quarterly" : {1:"Monthly", 3:"Quarterly", 12:"Annual"}[item.step];
   return `<p>${item.note}</p>
     <p class="scope-detail">${item.scope.detail}</p>
@@ -144,6 +161,10 @@ function description(item) {
 }
 
 function estimateNote(item) {
+  if (item.data.at(-1).provisional) {
+    const prior = item.data.at(-2);
+    return `<small class="estimate-note">Dashed line · indexing in progress. ${prior.period.slice(0,4)}: ${formatValue(prior.value,item.unit)}</small>`;
+  }
   const estimates = item.data.filter(d => d.estimated);
   if (!estimates.length) return "";
   const years = estimates.map(d => periodName(d.period, d.months || item.step)).join(", ");
@@ -176,10 +197,10 @@ function card(item, section) {
   const noteId = (section === "AI impact" ? "impact-note-" : "note-") + item.id;
   const warning = item.state === "failed" ? "last successful check " + dateLabel(item.checked) :
     item.state === "review" ? "new release to verify" : "awaiting a newer period";
-  const caption = section === "AI impact" ? impactCaption(item) : "";
+  const caption = item.survey ? "YouGov · Multiple answers allowed" : section === "AI impact" ? impactCaption(item) : "";
   const footer = item.lines && !needsNote(item) ? item.provider === "naukri" ? "Oct–Nov 2026 pooled result in details" :
     item.provider === "epfo" ? "Paused · Apr–Jul 2025 provisional" : "Historical · separate survey design" : caption;
-  const accessibleValue = item.lines ? item.lines.map(line => line.name + " " + formatValue(line.data.at(-1).value,item.unit)).join(", ") : formatValue(item.data.at(-1).value,item.unit);
+  const accessibleValue = item.survey ? item.data.map(row => row.name+" "+row.value+"%").join(", ") : item.lines ? item.lines.map(line => line.name + " " + formatValue(line.data.at(-1).value,item.unit)).join(", ") : formatValue(item.data.at(-1).value,item.unit);
   return `<article class="indicator" data-chart="${item.id}">
     <h3>${item.title} ${icon("arrow")}</h3>
     <button class="scope" data-scope="${item.scope.group}" aria-controls="${noteId}" aria-expanded="false" aria-label="About ${item.title}. ${label}">
@@ -196,6 +217,7 @@ function card(item, section) {
       ${estimateNote(item)}
       ${needsNote(item) ? `<small>${status} · ${warning}</small>` : footer ? `<small class="job-footer">${footer}</small>` : ""}
     </a>
+    ${item.provider === "statcounter" ? `<a class="chart-credit" href="${item.url}">Statcounter Global Stats</a>` : ""}
   </article>`;
 }
 
@@ -397,6 +419,16 @@ function jobTable(item) {
 }
 
 function relatedContext(item) {
+  if (item.survey) return '<p class="context">See the <a href="https://www.businesstoday.in/technology/artificial-intelligence/story/ai-assistants-close-in-on-search-engines-as-indias-online-discovery-habits-shift-yougov-542181-2026-07-10">published survey results</a> or compare with <a href="#searchReferrals">website referrals</a>, which measure clicks.</p>';
+  if (item.provider === "statcounter") return '<p class="context">The ratio fell sharply in October and November 2026. The source does not establish why or whether chatbot use fell. See <a href="#aiSearch">what people say they use</a>. This ratio adapts <a href="https://gs.statcounter.com/search-vs-social-vs-ai-chatbot-market-share/all/india">Statcounter Global Stats</a> under <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>.</p>';
+  if (item.provider === "openalex" && item.data.at(-1).provisional) {
+    const prior = item.data.at(-2);
+    return `<p class="context">OpenAlex had indexed these works with a ${item.data.at(-1).period.slice(0,4)} publication date by ${dateLabel(item.checked)}. Records can appear late or carry issue dates later this year. Future years are excluded. The last full year was ${prior.period.slice(0,4)} (${formatValue(prior.value,item.unit)}). ${change({...item,data:item.data.slice(0,-1)})}</p>` + researchLinks(item);
+  }
+  return researchLinks(item);
+}
+
+function researchLinks(item) {
   if (item.provider === "dst") {
     const last = item.data.findLast(d => !d.estimated);
     return `<p class="context">${last ? `The last observed value was ${formatValue(last.value,item.unit,true)} in ${periodName(last.period, item.step)}. ` : ""}${item.data.some(d => d.estimated) ? "The department projects the dashed portion from sector growth trends. " : ""}This chart follows India’s April–March fiscal years throughout. The <a href="https://api.worldbank.org/v2/country/IND/indicator/GB.XPD.RSDV.GD.ZS?format=json&amp;per_page=100">World Bank series</a> has a different reporting schedule.</p>`;
@@ -406,6 +438,24 @@ function relatedContext(item) {
   if (item.id === "tcs") return '<p class="context">TCS is one of five companies in the <a href="#staff">IT workforce</a> chart. Compare that group with <a href="#itSales">the same firms’ revenue</a>.</p>';
   if (item.id === "itSales") return '<p class="context">Compare <a href="#staff">headcount at the same five firms</a> and <a href="#revenue">revenue per employee</a>. Exchange rates, prices and outsourcing also affect these figures.</p>';
   return "";
+}
+
+function dataTable(item) {
+  if (item.lines) return jobTable(item);
+  if (item.survey) return `<details><summary>Survey responses</summary><table><thead><tr><th>Channel</th><th>Used in past 30 days</th></tr></thead>
+    <tbody>${item.data.map(d => `<tr><td>${d.name}</td><td>${d.value}%</td></tr>`).join("")}</tbody></table></details>`;
+  if (item.provider === "statcounter") return `<details><summary>Monthly referral data</summary>
+    <p class="context">Shares of the three sources combined, rounded by Statcounter. The last column divides chatbot share by search share and multiplies by 10,000.</p>
+    <table class="job-table"><thead><tr><th>Month</th><th>Search</th><th>Social</th><th>AI</th><th>Per 10k</th></tr></thead>
+    <tbody>${[...item.data].reverse().map(d => `<tr><td>${periodName(d.period,1)}</td><td>${d.shares.search}%</td><td>${d.shares.social}%</td><td>${d.shares.ai}%</td><td>${formatValue(d.value,item.unit)}</td></tr>`).join("")}</tbody></table></details>`;
+  return `<details>
+      <summary>Data table (${item.data.length} observations)</summary>
+      <table>
+        <thead><tr><th>Period</th><th>${item.unit}</th></tr></thead>
+        <tbody>${[...item.data].reverse().map(d =>
+          `<tr><td>${periodName(d.period, d.months || item.step)}${d.estimated ? " · Estimate" : d.provisional ? " · Provisional" : ""}</td><td>${number(d.value,6)}</td></tr>`).join("")}</tbody>
+      </table>
+    </details>`;
 }
 
 function details(item) {
@@ -429,14 +479,7 @@ function details(item) {
       <button id="csv">${icon("download")} Download CSV</button>
       <a href="#sources">All sources</a>
     </div>
-    ${item.lines ? jobTable(item) : `<details>
-      <summary>Data table (${item.data.length} observations)</summary>
-      <table>
-        <thead><tr><th>Period</th><th>${item.unit}</th></tr></thead>
-        <tbody>${[...item.data].reverse().map(d =>
-          `<tr><td>${periodName(d.period, d.months || item.step)}${d.estimated ? " · Estimate" : ""}</td><td>${number(d.value,6)}</td></tr>`).join("")}</tbody>
-      </table>
-    </details>`}`;
+    ${dataTable(item)}`;
 }
 
 function drawDetails() {

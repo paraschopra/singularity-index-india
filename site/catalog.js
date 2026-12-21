@@ -6,6 +6,10 @@ const providers = {
     "Microsoft adjusts aggregated usage signals for device mix, internet access and population. Some activity inside other applications or on local models may be missed. The estimates can be revised."],
   dst: ["DST · NSTMIS", "https://www.nstmis-dst.org/RegularPublication.aspx",
     "India’s Department of Science and Technology publishes fiscal-year figures ending in March. Dashed segments are the department’s estimates based on growth trends across sectors. Revisions to GDP can also change the ratio."],
+  yougov: ["YouGov", "https://yougov.com/reports/55100-india-websearch-ai-report-2026",
+    "India Web Search and AI Report 2026, pp. 9–10 and 26. Online fieldwork ran from 21 April to 29 May 2026. The India sample comprised 1,004 adults, weighted for urban India. More than 950 respondents who looked for information online at least weekly answered this question."],
+  statcounter: ["Statcounter Global Stats", "https://gs.statcounter.com/search-vs-social-vs-ai-chatbot-market-share/all/india",
+    "Statcounter classifies incoming traffic on participating websites by referral source. Answering a question without a click generates no referral. Search engines can include AI features. Tracking changes and the mix of participating sites also affect the series."],
   openalex: ["OpenAlex", "https://openalex.org/subfields/1702",
     "Works with at least one Indian institutional affiliation, including international collaborations. Title searches can overlap and extend beyond the AI subfield. Recent years change as indexing catches up."],
   hub: ["Hugging Face", "https://huggingface.co/docs/hub/repositories",
@@ -29,7 +33,8 @@ const providers = {
 };
 
 // This is a view of the catalogue. Do not duplicate observations or count highlights twice.
-const impactIds = ["hindi", "torch", "genAIUse", "nlp", "ml", "aiHiring", "itSales", "staff", "tcs"];
+const impactIds = ["aiSearch", "searchReferrals", "hindi", "torch", "nlp", "ml",
+  "genAIUse", "aiHiring", "aiShare", "itSales", "staff", "tcs"];
 const categories = ["All charts", "AI impact", ...new Set(window.INDICATORS.map(row => row[2]))];
 const headings = {
   "AI impact": "AI impact", Singularity: "Singularity indicators", Research: "Research & invention",
@@ -60,6 +65,9 @@ function coverageFor(id, source, ref) {
     case "dst":
       return india("India · National R&D",
         "This covers research across the Indian economy, including government, industry and higher education. The national total does not isolate AI spending.");
+    case "statcounter":
+      return india("India · Outbound web clicks",
+        "We divide the AI chatbot share by the search engine share in one all-platform referral dataset. Published percentages are rounded to 0.01 percentage points. The ratio is approximate, especially at very low values.");
     case "openalex":
       return linked("Indian institutional affiliation",
         "Each work counts once if any author lists an Indian institution. International collaborations qualify, even if most authors work abroad.");
@@ -149,6 +157,8 @@ function entry([id, title, section, source, ref, unit, note]) {
   }
   const data = Object.entries(record?.points || {}).map(([period, value]) => ({
     period, value, estimated:record.estimates?.includes(period) ?? false,
+    provisional:record.provisional === period,
+    ...(record.shares ? {shares:record.shares[period]} : {}),
     ...(source === "diffusion" ? {months:period.startsWith("2025-") ? 6 : 3, note:"Microsoft estimate"} : {})
   }));
   const state = ["failed", "overdue", "unchanged"].find(key => window.INDIA_DATA[key]?.includes(id)) || "updated";
@@ -156,7 +166,20 @@ function entry([id, title, section, source, ref, unit, note]) {
     step: record?.step, checked: record?.checked, changed: record?.changed};
 }
 
+// A cross-sectional survey has categories, not monthly observations.
+const searchSurvey = {
+  id:"aiSearch", title:"AI vs traditional search", section:"Society", provider:"yougov",
+  scope:{group:"india", label:"Urban India · Online searchers",
+    detail:"Respondents could select several tools. The same person may use both. These percentages describe people, not shares of queries or market share."},
+  note:"Which tools did people use to find information in the past 30 days? YouGov asked adults who search online at least weekly. These four options are a selection from the survey.",
+  survey:true, state:"archive", url:providers.yougov[1], unit:"%", checked:"2026-12-21", changed:"2026-12-21",
+  data:[["Search engines",65],["AI assistants",57],["Social media",49],["Video platforms",48]]
+    .map(([name,value]) => ({period:"2026-05",label:"Apr–May 2026",name,value,
+      note:"YouGov survey, urban India, weekly online searchers, n > 950, multiple answers allowed"}))
+};
+
 const registry = window.INDICATORS.map(entry);
+registry.splice(registry.findIndex(item => item.id === "searchReferrals"), 0, searchSurvey);
 registry.splice(registry.findIndex(item => item.section === "Work"), 0, ...jobCharts.map(makeComparison));
 const catalog = registry.filter(item => item.data.length);
 const byId = new Map(catalog.map(item => [item.id, item]));

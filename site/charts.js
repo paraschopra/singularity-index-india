@@ -39,6 +39,7 @@ function formatValue(value, unit, full = false) {
   if (unit === "Per 100 people") return number(value, full ? 6 : 2) + " / 100";
   if (unit === "₹ crore") return full ? "₹" + number(value, 2) + " crore" :
     "₹" + number(value / 100000, 2) + " lakh cr";
+  if (unit === "Per 10,000 search referrals") return value === 0 ? "≈0" : "≈" + number(value, 0);
   if (unit === "INR") return "₹" + number(value, full ? 2 : 0);
   if (unit === "Per million") return number(value, full ? 6 : 0) + " / M";
   const prefix = unit === "US$" ? "$" : unit === "PPP $" ? "Int$ " : "";
@@ -50,6 +51,7 @@ function formatValue(value, unit, full = false) {
 }
 
 function change(item) {
+  if (item.data.at(-1).provisional || item.provider === "statcounter" || item.survey) return "";
   const value = item.data.at(-1).value;
   const latest = monthIndex(item.data.at(-1).period);
   const quarterly = item.provider === "diffusion";
@@ -125,6 +127,14 @@ function latestLaunch(start, end, item) {
 }
 
 function plot(container, item, lines) {
+  if (item?.survey) {
+    container.removeAttribute("tabindex");
+    container.classList.add("survey-plot");
+    container.innerHTML = item.data.map(row =>
+      `<div><span>${row.name}</span><div><i style="width:${row.value}%"></i></div><b>${row.value}%</b></div>`
+    ).join("");
+    return;
+  }
   const hero = !item;
   const step = item?.step ?? 3;
   const unit = item?.unit ?? "×";
@@ -211,7 +221,7 @@ function plot(container, item, lines) {
   }
 
   for (const line of lines) {
-    const firstEstimate = line.data.findIndex(d => d.estimated);
+    const firstEstimate = line.data.findIndex(d => d.estimated || d.provisional);
     const draw = (points, estimated) => {
       const path = points.map(({period, value}, i) => {
         const move = i === 0 || monthIndex(period) - monthIndex(points[i - 1].period) !== step;
@@ -239,7 +249,7 @@ function plot(container, item, lines) {
       prev = pos;
     });
   }
-  const summary = lines.map(line => line.name + " " + formatValue(line.data.at(-1).value, unit) + (line.data.at(-1).estimated ? " estimated" : "")).join(", ");
+  const summary = lines.map(line => line.name + " " + formatValue(line.data.at(-1).value, unit) + (line.data.at(-1).estimated ? " estimated" : line.data.at(-1).provisional ? " provisional" : "")).join(", ");
   if (hero) {
     document.querySelector("#legend").innerHTML = direct ? "" : lines.map(l =>
       `<span style="color:${l.ink}">${l.name} <b>${formatValue(l.data.at(-1).value, unit)}</b></span>`).join("");
@@ -259,8 +269,11 @@ function plot(container, item, lines) {
     const at = x(centre(values[index]));
     cursor.innerHTML = `<path class="cross" d="M${at} ${top}V${bottom}"/>` +
       lines.map(l => `<circle cx="${at}" cy="${y(l.data[index].value)}" r="4" fill="${l.color}" stroke="white"/>`).join("");
-    tip.innerHTML = `<strong>${periodName(values[index].period, values[index].months || step)}${values[index].estimated ? " · Estimate" : ""}</strong>` +
+    tip.innerHTML = `<strong>${periodName(values[index].period, values[index].months || step)}${values[index].estimated ? " · Estimate" : values[index].provisional ? " · Provisional" : ""}</strong>` +
       lines.map(l => `<div>${hero || item.lines ? l.name : ""} <b>${formatValue(l.data[index].value, unit, true)}</b></div>`).join("");
+    if (item?.provider === "statcounter") {
+      tip.insertAdjacentHTML("beforeend", '<p class="comparison-note">Chatbot referrals per 10,000 search engine referrals</p>');
+    }
     if (hero) {
       tip.insertAdjacentHTML("beforeend", '<p class="comparison-note">Each line compares activity in India with Q4 2022. The first three count developers on tagged public projects. The last counts pushes.</p>');
     }

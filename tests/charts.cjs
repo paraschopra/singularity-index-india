@@ -8,10 +8,15 @@ for (const file of ["data.js", "indicators.js", "job-data.js", "jobs.js", "catal
 }
 const catalog = vm.runInContext("catalog", sandbox);
 const { compare, change, yScale, periodName } = sandbox;
-assert.deepEqual(catalog.filter(item => !item.lines).map(m => m.id).sort().join(), Object.keys(sandbox.window.INDIA_DATA.series).sort().join());
-for (const item of catalog.filter(item => !item.lines)) {
-  assert.ok(change(item).includes(item.provider === "diffusion" ? "QoQ" : "YoY"));
-  assert.equal(change(item).includes(" pp"), item.unit === "%");
+assert.deepEqual(catalog.filter(item => !item.lines && !item.survey).map(m => m.id).sort().join(), Object.keys(sandbox.window.INDIA_DATA.series).sort().join());
+for (const item of catalog.filter(item => !item.lines && !item.survey)) {
+  if (item.data.at(-1).provisional || item.provider === "statcounter") {
+    assert.equal(change(item), "");
+    if (item.data.at(-1).provisional) assert.ok(change({...item, data:item.data.slice(0,-1)}).includes("YoY"));
+  } else {
+    assert.ok(change(item).includes(item.provider === "diffusion" ? "QoQ" : "YoY"));
+    assert.equal(change(item).includes(" pp"), item.unit === "%");
+  }
   assert.ok(item.url.startsWith("https://"));
   const max = Math.max(...item.data.map(d => d.value));
   assert.ok(yScale(max).limit >= max);
@@ -108,5 +113,12 @@ for (const item of rd) {
   assert.ok(item.data.every(d => d.period.endsWith("-03")));
   const first = item.data.findIndex(d => d.estimated);
   if (first >= 0) assert.ok(item.data.slice(first).every(d => d.estimated));
+}
+const survey = catalog.find(item => item.id === "aiSearch");
+assert.equal(survey.state,"archive");
+assert.equal(survey.data.map(x => x.value).join(),"65,57,49,48");
+assert.ok(picks.includes(survey));
+for (const item of catalog.filter(i => i.provider === "statcounter")) {
+  for (const {value, shares} of item.data) assert.ok(Math.abs(value - 10000 * shares.ai / shares.search) < 1e-5);
 }
 console.log("Chart checks passed.");

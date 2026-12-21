@@ -34,7 +34,7 @@ WIKI = "https://wikimedia.org/api/rest_v1/metrics/pageviews/aggregate"
 TRADE = "https://comtradeapi.un.org/public/v1/preview/C/A/HS"
 DIFFUSION_LIST = "https://api.github.com/repos/microsoft/ai-diffusion-report/contents/data"
 QUARTERLY = {"topic", "language", "github", "hub", "diffusion"}
-MONTHLY = {"npci", "wiki", "ember", "plfs"}
+MONTHLY = {"npci", "wiki", "ember", "plfs", "statcounter"}
 OVERVIEW = {"ml", "nlp", "automation", "pushes"}
 
 
@@ -143,7 +143,7 @@ class Feeds:
         years = {}
         for row in payload["group_by"]:
             year = int(row["key"])
-            if start <= year < self.today.year:
+            if start <= year <= self.today.year:
                 if year in years:
                     raise ValueError("Duplicate research year")
                 years[year] = row["count"]
@@ -253,6 +253,29 @@ class Feeds:
             month = int(part) * (6 if kind == "H" else 3)
             yield f"{year}-{month:02}", float(value[:-1])
 
+    @cache
+    def referrals(self):
+        # One cross-channel table, not shares within separate chatbot/search markets.
+        end = self.today.replace(day=1) - timedelta(days=1)
+        query = urlencode(dict(device="Desktop & Mobile & Tablet & Console",
+                               device_hidden="desktop+mobile+tablet+console",
+                               statType="Search vs Social vs AI Chatbot",
+                               statType_hidden="search_vs_social_vs_ai_chatbot",
+                               region="India", region_hidden="IN", granularity="monthly",
+                               fromInt="202504", toInt=end.strftime("%Y%m"),
+                               fromMonthYear="2025-04", toMonthYear=end.strftime("%Y-%m"), csv=1))
+        shares = {}
+        for row in self.rows("https://gs.statcounter.com/chart.php?" + query):
+            period = row["Date"]
+            if period < "2025-04" or period > end.strftime("%Y-%m"):
+                continue
+            search, social, ai = (float(row[field]) for field in ("Search", "Social", "AI Chatbot"))
+            if (period in shares or search <= 0 or min(social, ai) < 0 or
+                    not math.isclose(search + social + ai, 100, abs_tol=.021)):
+                raise ValueError("Invalid combined referral shares")
+            shares[period] = {"search": search, "social": social, "ai": ai}
+        return shares
+
     def observations(self, item, old):
         source, ref = item.source, item.ref
         if source in {"github", "language", "topic"}:
@@ -292,6 +315,9 @@ class Feeds:
                 if row["month"] >= "2019-01":
                     value = float(row[ref])
                     yield row["month"], round(value * 1e6) if ref == "transactions_million" else value
+        elif source == "statcounter":
+            for period, shares in self.referrals().items():
+                yield period, 10000 * shares["ai"] / shares["search"]
         elif source == "wiki":
             last = self.today.replace(day=1) - timedelta(days=1)
             url = f"{WIKI}/{ref}.wikipedia.org/all-access/user/monthly/2016010100/{last:%Y%m%d}00"
@@ -324,7 +350,12 @@ def validate(item, pairs, old, today):
     previous = None
     for period, value in sorted(pairs):
         start = date.fromisoformat(period + "-01")
-        if start >= today.replace(day=1):
+        # December is the sort key for an annual publication-year bucket.
+        # It is not a claim that this year's observations run through December.
+        if item.source == "openalex":
+            if start.year > today.year:
+                continue
+        elif start >= today.replace(day=1):
             continue
         year_end = 3 if item.source in {"it", "firm", "dst"} else 12
         if (item.step == 3 and start.month % 3) or (item.step == 12 and start.month != year_end):
@@ -334,7 +365,8 @@ def validate(item, pairs, old, today):
         if previous is not None and month - previous != interval:
             raise ValueError("Gap or duplicate")
         capped = item.unit == "%" and item.key not in {"college", "school"}
-        if not math.isfinite(value) or value <= 0 or (capped and value > 100):
+        if (not math.isfinite(value) or value < 0 or
+                (value == 0 and item.source != "statcounter") or (capped and value > 100)):
             raise ValueError("Invalid value")
         points[period] = round(value, 6)
         previous = month
@@ -371,6 +403,10 @@ def refresh(path=OUTPUT, today=TODAY, indicators=INDICATORS, feeds=None):
                     raise ValueError("Unclosed fiscal year in estimates")
             else:
                 points = validate(item, feeds.observations(item, old), old, today)
+                if item.source == "openalex" and f"{today.year}-12" in points:
+                    metadata["provisional"] = f"{today.year}-12"
+                if item.source == "statcounter":
+                    metadata["shares"] = feeds.referrals()
         except Exception as error:
             # Error URLs can contain an optional API key. Keep logs to the ID and error type.
             reason = f"HTTP {error.code}" if isinstance(error, HTTPError) else type(error).__name__
@@ -380,7 +416,8 @@ def refresh(path=OUTPUT, today=TODAY, indicators=INDICATORS, feeds=None):
                 series[key] = prior
             continue
 
-        same = old == points and prior.get("estimates") == metadata.get("estimates")
+        same = old == points and all(prior.get(k) == metadata.get(k)
+                                     for k in ("estimates", "provisional", "shares"))
         if same:
             unchanged.append(key)
         changed = str(today) if not same else prior.get("changed", prior.get("checked"))

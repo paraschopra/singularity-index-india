@@ -390,3 +390,16 @@ td+td,th+th {text-align:right}
 @media(max-width:380px) {
   .job-legend,#dialog-body .job-legend {grid-template-columns:1fr;min-height:0}
 }
+
+.survey-heading {display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:10px;color:var(--muted);font-size:clamp(13px,1.05vw,16px);min-height:42px}
+.survey-heading span {white-space:nowrap}
+.survey-plot {display:grid;align-content:space-evenly;gap:10px;cursor:pointer;font-size:clamp(13px,1.03vw,16px)}
+.survey-plot>div {display:grid;grid-template-columns:7.5em 1fr 2.6em;align-items:center;gap:.55em}
+.survey-plot>div>div {background:#eaeae6;height:1em}
+.survey-plot i {display:block;background:#788e98;height:100%}
+.survey-plot>div:first-child i {background:#142d4c}
+.survey-plot>div:nth-child(2) i {background:#c6530a}
+.survey-plot b {text-align:right;font-variant-numeric:tabular-nums}
+.expanded.survey-plot {cursor:auto;max-height:210px;font-size:clamp(14px,2vw,17px)}
+.ratio-unit {white-space:normal;font:clamp(13px,1vw,16px)/1.15 var(--sans);color:var(--muted)}
+.chart-credit {display:inline-block;position:relative;font-size:13px;color:var(--muted);margin-top:.65em}
