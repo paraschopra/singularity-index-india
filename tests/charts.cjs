@@ -3,13 +3,13 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 const sandbox = vm.createContext({ window: {} });
-for (const file of ["data.js", "indicators.js", "catalog.js", "charts.js"]) {
+for (const file of ["data.js", "indicators.js", "job-data.js", "jobs.js", "catalog.js", "charts.js"]) {
   vm.runInContext(fs.readFileSync("site/" + file, "utf8"), sandbox, {filename:file});
 }
 const catalog = vm.runInContext("catalog", sandbox);
 const { compare, change, yScale, periodName } = sandbox;
-assert.deepEqual(catalog.map(m => m.id).sort().join(), Object.keys(sandbox.window.INDIA_DATA.series).sort().join());
-for (const item of catalog) {
+assert.deepEqual(catalog.filter(item => !item.lines).map(m => m.id).sort().join(), Object.keys(sandbox.window.INDIA_DATA.series).sort().join());
+for (const item of catalog.filter(item => !item.lines)) {
   assert.ok(change(item).includes("YoY"));
   assert.equal(change(item).includes(" pp"), item.unit === "%");
   assert.ok(item.url.startsWith("https://"));
@@ -43,7 +43,7 @@ assert.equal(periodName("2025-06",3),"Q2 2025");
 assert.equal(periodName("2025-03",12),"FY2025");
 for (const item of catalog) {
   assert.ok(item.note.length > 20, item.id);
-  assert.ok(["updated", "overdue", "failed", "unchanged"].includes(item.state));
+  assert.ok(["updated", "overdue", "failed", "unchanged", "paused","review","archive"].includes(item.state));
   if (sandbox.window.INDIA_DATA.failed.includes(item.id)) assert.equal(item.state, "failed");
 }
 
@@ -51,7 +51,7 @@ for (const item of catalog) {
 const fallback = vm.createContext({window: JSON.parse(JSON.stringify(sandbox.window))});
 delete fallback.window.INDIA_DATA.series.ml;
 fallback.window.INDIA_DATA.failed = ["ml", "pushes"];
-for (const file of ["catalog.js","charts.js"]) {
+for (const file of ["jobs.js","catalog.js","charts.js"]) {
   vm.runInContext(fs.readFileSync("site/" + file, "utf8"), fallback, {filename:file});
 }
 assert.ok(!fallback.compare(0).some(line => line.id === "ml"));
@@ -69,4 +69,23 @@ vm.runInContext('byId.set("example", {data:[{period:"2025-09",value:120},{period
 assert.equal(quarterChange("example", "2025-09"), null);
 assert.equal(quarterChange("example", "2025-12"), -25);
 assert.equal(quarterChange("example", "2026-03"), 50);
+const jobs = catalog.filter(item => item.lines);
+assert.equal(jobs.length,6);
+assert.equal(new Set(catalog.map(item => item.id)).size,catalog.length);
+for (const chart of jobs) {
+  for (const line of chart.lines) {
+    assert.ok(line.data.every(p => Number.isFinite(p.value)));
+    assert.equal(line.data.map(d=>d.period).join(), chart.data.map(d=>d.period).join());
+  }
+}
+const charts = Object.fromEntries(jobs.map(item => [item.id, item]));
+assert.equal(charts.exposureHistory.data.at(-1).period,"2024-06");
+assert.equal(charts.exposure2025.data[0].period,"2025-06");
+assert.equal(charts.exposure2025.data.at(-1).value.toFixed(2),"6.02");
+assert.equal(charts.aiHiring.data[0].period,"2024-08");
+assert.ok(charts.aiHiring.lines[1].data.some(p=>p.value<0));
+assert.ok(!charts.juniorHiring.data.some(p=>p.period==="2026-11"));
+assert.ok(yScale(32,-42).base<=-42 && yScale(32,-42).limit>=32);
+assert.ok(yScale(-1,-3).limit>=0);
+assert.equal(charts.epfoShare.lines[1].data.at(-1).value.toFixed(2),"26.90");
 console.log("Chart checks passed.");

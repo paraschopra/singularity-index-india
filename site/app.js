@@ -10,11 +10,22 @@ let opener = null;
 const dateLabel = date => new Date(date + "T12:00:00").toLocaleDateString("en-GB",
   {day: "numeric", month: "short", year: "numeric"});
 const icon = name => `<svg aria-hidden="true"><use href="#${name}"/></svg>`;
-const statusLabels = {failed: "Saved data", overdue: "Overdue", unchanged: "No new data", updated: "Updated"};
-const needsNote = item => item.state === "failed" || item.state === "overdue";
+const statusLabels = {archive:"Historical", paused:"Publication paused", review:"Pending review", failed: "Saved data", overdue: "Overdue", unchanged: "No new data", updated: "Updated"};
+const needsNote = item => ["failed","overdue","review"].includes(item.state);
 const statusOf = item => statusLabels[item.state];
 
 function freshness(item) {
+  if (item.lines) {
+    const text = {
+      archive: "Historical comparison. We keep different survey designs separate.",
+      paused: "EPFO paused this payroll series after July 2025.",
+      review: "A newer release needs verification. We kept the previous figures.",
+      failed: "The release check failed. We’ll try again next week.",
+      updated: "A new monthly report was added.",
+      unchanged: "No additional monthly report was available."
+    };
+    return `<p class="freshness">${text[item.state]}<br>${item.feed === "old" ? "Series archived" : "Last successful source check"} ${dateLabel(item.checked)}</p>`;
+  }
   const description = {
     failed: "The last check failed. We kept the saved readings and will try again next week.",
     overdue: "The feed responded, but the latest reporting period is older than expected.",
@@ -27,17 +38,43 @@ function freshness(item) {
 const periodOf = item => periodName(item.data.at(-1).period, item.step);
 
 $("#checked").innerHTML = `Checked ${dateLabel(snapshot.checked)}`;
-if (snapshot.failed.length) {
+const pendingCount = catalog.filter(item => item.lines && needsNote(item)).length + snapshot.failed.length;
+if (pendingCount) {
   $("#checked").classList.add("warning");
-  $("#checked").innerHTML += ` <a href="#sources">${snapshot.failed.length} pending</a>`;
+  $("#checked").innerHTML += ` <a href="#sources">${pendingCount} pending</a>`;
+}
+
+function jobRows(item) {
+  const rows = [];
+  for (const line of item.lines) {
+    for (const {period, value} of line.data) {
+      const source = item.record.rows[period];
+      const sample = item.feed === "old" ? source["n_" + line.key] : "";
+      rows.push({period, value: Number(value.toFixed(6)), name:line.name, unit:item.unit, sample,
+        denominator:source.total || "", note:item.feed === "new" ? "Trailing three-month mean" :
+          item.provider === "epfo" && period >= "2025-04" ? "Provisional" : ""});
+    }
+    if (item.feed === "new") {
+      for (const [period,row] of Object.entries(item.record.rows)) {
+        rows.push({period, value:row[line.key], name:line.name, unit:item.unit, sample:row["n_"+line.key], note:"Monthly estimate"});
+      }
+    }
+    if (item.provider === "naukri") {
+      const combined = item.record.combined;
+      rows.push({period:"2026-11", label:combined.period, value:combined[line.key], name:line.name,
+        unit:item.unit, note:"Two months pooled, compared with Oct–Nov 2025", url:combined.url});
+    }
+  }
+  return rows.sort((a,b) => b.period.localeCompare(a.period));
 }
 
 function download(items, name) {
-  const rows = [["Indicator", "Coverage", "Geographic basis", "Reporting period", "Period ending month", "Value", "Unit", "Source", "URL", "Last successful check", "Last change", "Status"]];
+  const rows = [["Indicator","Coverage","Geographic basis","Reporting period","Period ending month","Value","Unit","Source","URL","Last successful check","Last change","Status","Series","All new EPF subscribers","Survey cell n","Notes"]];
   for (const item of items) {
-    for (const {period, value} of item.data) {
-      rows.push([item.title, coverageTypes[item.scope.group], item.scope.label, periodName(period, item.step), period, value, item.unit,
-        providers[item.provider][0], item.url, item.checked, item.changed, statusOf(item)]);
+    for (const row of item.lines ? jobRows(item) : item.data) {
+      rows.push([item.title, coverageTypes[item.scope.group], item.scope.label, row.label || periodName(row.period, item.step),
+        row.period, row.value, item.unit, providers[item.provider][0], row.url || item.url, item.checked,
+        item.changed, statusOf(item),row.name || "",row.denominator || "",row.sample || "",row.note || ""]);
     }
   }
   const csv = rows.map(row => row.map(v => '"' + String(v).replaceAll('"', '""') + '"').join(",")).join("\r\n");
@@ -73,7 +110,18 @@ $("#range").onclick = event => {
   drawComparison();
 };
 
+function comparisonReading(item) {
+  const measure = item.unit === "YoY %" ? "YoY growth" : item.unit === "Subscribers" ? "New registrations" :
+    item.provider === "epfo" ? "Share of registrations" : "Share of age group";
+  return `<div class="job-reading">
+    <div>${measure}<span>${periodOf(item)}</span></div>
+    <div class="job-legend">${item.lines.map(line => `<span style="color:${line.color}">
+      <i></i>${line.name} <b>${formatValue(line.data.at(-1).value, item.unit)}</b></span>`).join("")}</div>
+  </div>`;
+}
+
 function reading(item) {
+  if (item.lines) return comparisonReading(item);
   return `<div class="reading">
     <span class="value">${formatValue(item.data.at(-1).value, item.unit)}</span>
     ${change(item)}<span class="period">${periodOf(item)}</span>
@@ -97,6 +145,11 @@ function card(item) {
   const status = statusOf(item);
   const label = item.scope.label;
   const noteId = "note-" + item.id;
+  const warning = item.state === "failed" ? "last successful check " + dateLabel(item.checked) :
+    item.state === "review" ? "new release to verify" : "awaiting a newer period";
+  const footer = item.lines && !needsNote(item) ? item.provider === "naukri" ? "Oct–Nov 2026 pooled result in details" :
+    item.provider === "epfo" ? "Paused · Apr–Jul 2025 provisional" : "Historical · separate survey design" : "";
+  const accessibleValue = item.lines ? item.lines.map(line => line.name + " " + formatValue(line.data.at(-1).value,item.unit)).join(", ") : formatValue(item.data.at(-1).value,item.unit);
   return `<article class="indicator" data-chart="${item.id}">
     <h3>${item.title} ${icon("arrow")}</h3>
     <button class="scope" data-scope="${item.scope.group}" aria-controls="${noteId}" aria-expanded="false" aria-label="About ${item.title}. ${label}">
@@ -107,10 +160,10 @@ function card(item) {
       <span>${label}</span>
       ${description(item)}
     </div>
-    <a class="chart-link" href="#${item.id}" aria-describedby="${noteId}" aria-label="${item.title}, ${label}, ${periodOf(item)}, ${formatValue(item.data.at(-1).value, item.unit)}. ${status}. Open chart">
+    <a class="chart-link" href="#${item.id}" aria-describedby="${noteId}" aria-label="${item.title}, ${label}, ${periodOf(item)}, ${accessibleValue}. ${status}. Open chart">
       ${reading(item)}
       <div class="plot" data-id="${item.id}"></div>
-      ${needsNote(item) ? `<small>${status} · ${item.state === "failed" ? "last successful check " + dateLabel(item.checked) : "awaiting a newer period"}</small>` : ""}
+      ${needsNote(item) ? `<small>${status} · ${warning}</small>` : footer ? `<small class="job-footer">${footer}</small>` : ""}
     </a>
   </article>`;
 }
@@ -200,7 +253,7 @@ function filterIndicators() {
   const results = catalog.filter(item => {
     if (category && item.section !== categories[category]) return false;
     if (coverage.value && coverage.value !== item.scope.group) return false;
-    const text = [item.title, item.note, item.scope.label, coverageTypes[item.scope.group], headings[item.section], providers[item.provider][0]].join(" ").toLowerCase();
+    const text = [item.title, item.note, item.lines?.map(l => l.name).join(" "), item.scope.label, coverageTypes[item.scope.group], headings[item.section], providers[item.provider][0]].join(" ").toLowerCase();
     return terms.every(term => term === "ai" ? /\bai\b|artificial intelligence|ai4bharat/.test(text) : text.includes(term));
   });
   for (const button of $("#categories").children) {
@@ -242,6 +295,7 @@ function revealTop() {
 }
 $("#categories").onclick = event => {
   if (!event.target.matches("button")) return;
+  if (location.hash === "#jobs") history.replaceState(null, "", location.pathname + location.search);
   category = Number(event.target.dataset.category);
   filterIndicators();
   revealTop();
@@ -279,7 +333,7 @@ document.addEventListener("keydown", event => {
 function sourceList() {
   const missing = registry.filter(item => !item.data.length);
   const notice = missing.length ? `<p>Awaiting the first reading for ${missing.map(i => i.title).join(", ")}. We retry every week.</p>` : "";
-  const saved = catalog.filter(item => item.state === "failed");
+  const saved = catalog.filter(item => item.state === "failed" || item.state === "review");
   const warning = saved.length ? `<p class="freshness">We couldn’t refresh ${saved.length === 1 ? "one chart" : saved.length + " charts"} on ${dateLabel(snapshot.checked)}. We kept the previous readings and will retry next week.</p>
     <div class="pending">${saved.map(item => `<a href="#${item.id}">${item.title}</a>`).join(" · ")}</div>` : "";
   return notice + warning + Object.entries(providers).map(([key,[name, url, description]]) => {
@@ -295,12 +349,25 @@ function sourceList() {
   }).join("") + '<a href="https://github.com/paraschopra/singularity-index-india/blob/main/SOURCES.md">More sources under consideration</a>';
 }
 
+function jobTable(item) {
+  const rows = jobRows(item);
+  const extra = item.provider === "epfo" ? "All ages" : item.provider === "exposure" ? "Sample n" : "";
+  return `<details><summary>Data table (${rows.length} observations)</summary>
+    ${extra === "Sample n" ? "<p class='context'>Sample n counts surveyed workers in each cell. Estimates use survey weights and the full urban age group as denominator. Three-month means have no single sample size.</p>" : ""}
+    <table class="job-table"><thead><tr><th>Period</th><th>Group</th><th>${item.unit}</th>${extra ? `<th>${extra}</th>` : ""}</tr></thead>
+    <tbody>${rows.map(row => `<tr><td>${row.label || periodName(row.period,item.step)}${row.note ? `<small>${row.note}</small>` : ""}</td>
+      <td>${row.name}</td><td>${number(row.value,4)}</td>${extra ? `<td>${row.denominator || row.sample ? number(row.denominator || row.sample) : "—"}</td>` : ""}</tr>`).join("")}</tbody></table>
+  </details>`;
+}
+
 function details(item) {
   const [name, url, description] = providers[item.provider];
   return `<div class="detail-coverage" data-scope="${item.scope.group}">${item.scope.label}</div>
     ${reading(item)}
     <div class="plot expanded" data-id="${item.id}" tabindex="0"></div>
+    ${item.provider === "naukri" ? jobNotes(item) : ""}
     <p>${item.note}</p>
+    ${item.lines && item.provider !== "naukri" ? jobNotes(item) : ""}
     <p class="scope-detail">${item.scope.detail}</p>
     <div class="citation">
       <a href="${item.url}">${name} ${icon("arrow")}</a>
@@ -312,14 +379,14 @@ function details(item) {
       <button id="csv">${icon("download")} Download CSV</button>
       <a href="#sources">All sources</a>
     </div>
-    <details>
+    ${item.lines ? jobTable(item) : `<details>
       <summary>Data table (${item.data.length} observations)</summary>
       <table>
         <thead><tr><th>Period</th><th>${item.unit}</th></tr></thead>
         <tbody>${[...item.data].reverse().map(d =>
           `<tr><td>${periodName(d.period, item.step)}</td><td>${number(d.value,6)}</td></tr>`).join("")}</tbody>
       </table>
-    </details>`;
+    </details>`}`;
 }
 
 function drawDetails() {
@@ -345,6 +412,15 @@ function quarterNote() {
 function route() {
   hidePreview();
   const id = location.hash.slice(1);
+  if (id === "jobs") {
+    if (dialog.open) dialog.close();
+    search.value = "";
+    coverage.value = "";
+    category = categories.indexOf("Work");
+    filterIndicators();
+    $(".toolbar").scrollIntoView({block:"start"});
+    return;
+  }
   const item = catalog.find(item => item.id === id);
   if (!item && !["methodology", "sources", "q4-2025"].includes(id)) {
     if (dialog.open) {

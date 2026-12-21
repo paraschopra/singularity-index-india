@@ -12,6 +12,8 @@
   <link rel="stylesheet" href="style.css">
   <script defer src="data.js"></script>
   <script defer src="indicators.js"></script>
+  <script defer src="job-data.js"></script>
+  <script defer src="jobs.js"></script>
   <script defer src="catalog.js"></script>
   <script defer src="charts.js"></script>
   <script defer src="app.js"></script>
@@ -119,9 +121,13 @@
     <h3>Reading an indicator</h3>
     <p>Each chart uses the latest available full reporting period. Year-over-year (YoY) change compares it with the same period one year earlier. For percentages, the difference is in percentage points (pp). Annual figures use the year supplied by the publisher. FY ends in March.</p>
     <p>Use the arrow keys on the comparison or an expanded chart to inspect individual values. Open any indicator for its full table, definition and source. CSV downloads use unabridged values.</p>
+    <h3>Hiring and AI exposure</h3>
+    <p>The <a href="#jobs">Work charts</a> compare recruitment activity on Naukri, new EPF registrations and employment in occupations exposed to AI. These measures describe different populations. Their movements can reflect a common hiring cycle.</p>
+    <p>JobSpeak charts show year-over-year growth. For EPFO, the denominator is all new registrations. For the survey charts, each denominator is the population of the corresponding urban age group. The 2025 survey is shown separately because the sample design changed.</p>
     <h3>Updates</h3>
     <p>Every Monday we check each series. A solid endpoint means a reading was added or revised during the last check. A hollow endpoint means the values stayed the same. Most sources publish monthly, quarterly or annually.</p>
     <p>“Saved data” means the last attempt failed. We keep the previous readings and retry every week. “Overdue” means the source responded but its newest period ended more than 3 months ago for monthly data, 7 for quarterly data or 24 for annual data. These are our thresholds and allow time for publication.</p>
+    <p>Historical series retain their original dates. We check for new reports each week. When a source pauses or a release needs verification, its existing figures remain available.</p>
     <p>Open a chart to see its last successful check and when we first recorded or last changed its values. Those dates can differ from the publisher’s release date.</p>
     <p><a href="https://github.com/paraschopra/singularity-index-india">Code and update history</a></p>
   </template>

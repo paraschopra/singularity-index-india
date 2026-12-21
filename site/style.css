@@ -343,3 +343,32 @@ td+td,th+th {text-align:right}
 @media(prefers-reduced-motion:reduce) {
   * {transition:none!important}
 }
+
+/* Shared keys for the age, hiring and exposure comparisons. */
+.job-reading {margin:5px 0 17px;font-size:clamp(13px,1vw,16px);line-height:1.4;font-variant-numeric:tabular-nums}
+.job-reading>div:first-child {display:flex;justify-content:space-between;gap:8px;color:var(--muted);margin-bottom:6px}
+.job-legend {display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;min-height:3.15em;align-content:start}
+.job-legend span {display:flex;align-items:center;gap:5px;white-space:nowrap}
+.job-legend i {display:inline-block;width:12px;height:2px;background:currentColor}
+.job-legend b {margin-left:auto;font-weight:600}
+.indicator .job-footer {color:var(--muted);display:block;margin-top:.65em}
+#dialog-body .job-reading {margin:18px 0;font-size:16px}
+#dialog-body .job-legend {min-height:0;column-gap:32px}
+.pooled {font-size:15px;line-height:1.45;border-block:1px solid var(--rule);margin:16px 0;padding:13px 0}
+.pooled p {margin:.35em 0}
+.job-table small {display:block;font-size:12px;max-width:150px}
+.job-table td:nth-child(2),.job-table th:nth-child(2) {text-align:left}
+@media(max-width:1150px) {
+  .job-legend {column-gap:9px}
+  .job-legend i {width:9px}
+  .job-legend span {gap:3px}
+}
+@media(max-width:530px) {
+  #dialog-body .job-reading {font-size:13px}
+  #dialog-body .job-legend {column-gap:11px}
+  .job-table {font-size:12px}
+  .job-table td,.job-table th {padding:6px 2px}
+}
+@media(max-width:380px) {
+  .job-legend,#dialog-body .job-legend {grid-template-columns:1fr;min-height:0}
+}

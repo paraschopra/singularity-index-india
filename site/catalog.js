@@ -1,4 +1,5 @@
 const providers = {
+  ...jobProviders,
   github: ["GitHub Innovation Graph", "https://github.com/github/innovationgraph/blob/main/docs/datasheet.md",
     "GitHub covers public activity. It withholds activity figures below 100 developers. The same person can contribute to multiple topics or languages."],
   openalex: ["OpenAlex", "https://openalex.org/subfields/1702",
@@ -137,5 +138,6 @@ function entry([id, title, section, source, ref, unit, note]) {
 }
 
 const registry = window.INDICATORS.map(entry);
+registry.splice(registry.findIndex(item => item.section === "Work"), 0, ...jobCharts.map(makeComparison));
 const catalog = registry.filter(item => item.data.length);
 const byId = new Map(catalog.map(item => [item.id, item]));
