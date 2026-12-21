@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Singularity Index India</title>
+  <meta name="description" content="Is India accelerating? Explore Indian data on AI research, software development, energy, digital payments and work. Compare trends before and after ChatGPT.">
+  <meta name="theme-color" content="#fcfbf8">
+  <link rel="icon" href="chakra.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/newsreader-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/newsreader-italic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="data.js"></script>
+  <script defer src="catalog.js"></script>
+  <script defer src="charts.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body id="top">
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 20 20 4M5 4h15v15"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 2v14m-6-6 6 6 6-6M2 15v6h20v-6"/></symbol>
+    <symbol id="magnify" viewBox="0 0 24 24"><circle cx="10" cy="10" r="8"/><path d="m16 16 6 6"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m4 4 16 16M4 20 20 4"/></symbol>
+    <symbol id="up" viewBox="0 0 24 24"><path d="M12 22V2M4 10l8-8 8 8"/></symbol>
+  </svg>
+  <header>
+    <div class="brand"><img src="chakra.svg" width="60" height="60" alt="">Singularity Index <em>India</em></div>
+    <nav aria-label="About this project">
+      <a href="#methodology">Methodology</a>
+      <a href="#sources">Sources</a>
+      <button id="download-all"><svg aria-hidden="true"><use href="#download"/></svg>Download data</button>
+    </nav>
+  </header>
+  <main>
+    <section class="lead" aria-labelledby="question">
+      <div class="intro">
+        <h1 id="question">Is India<br><em>accelerating?</em></h1>
+        <p>Tracking how AI, software, energy and work are changing across India.</p>
+        <a href="https://singularity-index.org/">Inspired by Singularity Index <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+        <div id="checked"></div>
+      </div>
+      <div class="comparison">
+        <div class="compare-bar">
+          <span>Relative to Q4 2022 <span id="through"></span></span>
+          <div id="range" role="group" aria-label="Comparison time range">
+            <button data-years="3" aria-pressed="false">3Y</button>
+            <button data-years="5" aria-pressed="false">5Y</button>
+            <button data-years="0" aria-pressed="true">All</button>
+          </div>
+        </div>
+        <div id="overview" class="plot" tabindex="0"></div>
+        <div id="legend"></div>
+      </div>
+    </section>
+    <div class="toolbar">
+      <div id="categories" role="group" aria-label="Filter indicators"></div>
+      <div class="search">
+        <svg aria-hidden="true"><use href="#magnify"/></svg>
+        <input type="search" placeholder="Search" aria-label="Search indicators" aria-keyshortcuts="/" autocomplete="off">
+        <kbd>/</kbd>
+        <button class="clear-search">Cancel</button>
+      </div>
+    </div>
+    <span id="results" class="sr-only" role="status"></span>
+    <div id="indicators"></div>
+    <div id="empty" hidden>No indicators match. <button>Clear filters</button></div>
+    <noscript>Enable JavaScript to explore the charts. The <a href="data.js">source data</a> is available directly.</noscript>
+  </main>
+  <footer>
+    <span>Inspired by <a href="https://singularity-index.org/">Will DePue’s Singularity Index</a></span>
+    <a href="#top">Back to top <svg aria-hidden="true"><use href="#up"/></svg></a>
+  </footer>
+  <dialog aria-labelledby="dialog-title">
+    <div class="dialog-head">
+      <h2 id="dialog-title"></h2>
+      <button id="dismiss" aria-label="Close" autofocus><svg aria-hidden="true"><use href="#close"/></svg></button>
+    </div>
+    <div id="dialog-body"></div>
+  </dialog>
+  <template id="method">
+    <p>Which trends picked up speed as AI tools spread, and which were already moving? The dashed line marks <a href="https://openai.com/index/chatgpt/">ChatGPT’s launch on 30 November 2022</a>. Timing alone cannot tell us what caused a change.</p>
+    <h3>Reading the comparison</h3>
+    <p>Each line divides a quarter’s value by its own Q4 2022 value. A reading of 2× means twice that level. The base quarter includes the launch. Changing the time range keeps the same base.</p>
+    <p>We chose two measures of public software activity and two of the power system because they have comparable quarterly histories back to 2020. Each pair shares a source. The lines show separate trends and carry no combined score.</p>
+    <p>We sum three months of solar generation and electricity demand per calendar quarter and stop at the latest quarter all four series have in common. The numbers retain seasonal swings. Weather, economic growth and changes in GitHub participation can move these lines independently of AI.</p>
+    <h3>Reading an indicator</h3>
+    <p>Each chart uses the latest available full reporting period. Year-over-year (YoY) change compares it with the same period one year earlier. For percentages, the difference is in percentage points (pp). Annual figures use the year supplied by the publisher. FY ends in March.</p>
+    <p>Use the arrow keys on the comparison or an expanded chart to inspect individual values. Open any indicator for its full table, definition and source. CSV downloads use unabridged values.</p>
+    <h3>Updates</h3>
+    <p>We check the feeds every Monday. Publishers release data at different intervals and can revise earlier observations. If a feed fails validation we retain its previous data and flag it. The check date and the period being measured can differ.</p>
+    <p><a href="https://github.com/paraschopra/singularity-index-india">Code and update history</a></p>
+  </template>
+</body>
+</html>

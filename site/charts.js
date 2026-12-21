@@ -1,0 +1,195 @@
+const featured = [
+  ["ml", "ML contributors", "#e86900", "#bd4d00"],
+  ["pushes", "GitHub pushes", "#0a214e", "#0a214e"],
+  ["solar", "Solar power", "#13732d", "#076423"],
+  ["demand", "Power demand", "#527fa5", "#37698e"],
+];
+
+function quarterData(item) {
+  if (item.step === 3) return item.data;
+  const result = [];
+  item.data.forEach(({period, value}, i, data) => {
+    if (i >= 2 && Number(period.slice(5)) % 3 === 0) {
+      result.push({period, value: data[i - 2].value + data[i - 1].value + value});
+    }
+  });
+  return result;
+}
+
+function compare(years) {
+  const lines = featured.map(([id, name, color, ink]) => {
+    const data = quarterData(catalog.find(item => item.id === id));
+    const base = data.find(d => d.period === "2022-12").value;
+    return {id, name, color, ink, data: data.map(d => ({period: d.period, value: d.value / base}))};
+  });
+  const first = lines.map(l => l.data[0].period).sort().at(-1);
+  const last = lines.map(l => l.data.at(-1).period).sort()[0];
+  for (const line of lines) {
+    line.data = line.data.filter(d => first <= d.period && d.period <= last).slice(years ? -years * 4 : 0);
+  }
+  return lines;
+}
+
+function periodName(period, step) {
+  const [year, month] = period.split("-").map(Number);
+  if (step === 3) return `Q${month / 3} ${year}`;
+  if (step === 12) return month === 3 ? "FY" + year : String(year);
+  return new Date(year, month - 1).toLocaleDateString("en-GB", {month: "short", year: "numeric"});
+}
+
+function number(value, decimals = 0) {
+  return value.toLocaleString("en-US", {maximumFractionDigits: decimals});
+}
+
+function formatValue(value, unit, full = false) {
+  if (unit === "×") return value.toFixed(full ? 2 : 1) + "×";
+  if (unit === "%") return number(value, full ? 6 : 2) + "%";
+  if (unit === "TWh") return number(value, full ? 3 : 1) + " TWh";
+  if (unit === "Per 100 people") return number(value, full ? 6 : 2) + " / 100";
+  const prefix = unit === "US$" ? "$" : unit === "PPP $" ? "Int$ " : "";
+  if (!full && value >= 1e6) {
+    const [scale, suffix] = value >= 1e9 ? [1e9, "B"] : [1e6, "M"];
+    return prefix + number(value / scale, value < scale * 10 ? 2 : 1) + suffix;
+  }
+  return prefix + number(value, full ? 6 : 0);
+}
+
+function change(item) {
+  const value = item.data.at(-1).value;
+  const previous = item.data.at(-1 - 12 / item.step)?.value;
+  if (!previous) return "";
+  const pp = item.unit === "%";
+  const diff = pp ? value - previous : (value / previous - 1) * 100;
+  const amount = number(Math.abs(diff), pp || Math.abs(diff) < 1 ? 2 : Math.abs(diff) >= 100 ? 0 : 1);
+  return `<span class="delta ${diff > 0 ? 'rise' : diff < 0 ? 'fall' : ''}">${diff > 0 ? '+' : diff < 0 ? '−' : ''}${amount}${pp ? " pp" : "%"} YoY</span>`;
+}
+
+function yScale(max) {
+  const power = 10 ** Math.floor(Math.log10(max / 5));
+  const step = [1, 2, 2.5, 5, 10].find(v => max * 1.035 / power <= v * 6) * power;
+  const count = Math.ceil(max * 1.035 / step);
+  return {limit: step * count, ticks: Array.from({length: count + 1}, (_, i) => i * step)};
+}
+
+function axisValue(y, unit) {
+  if (unit === "×" || unit === "%") return number(y, 2) + unit;
+  if (y >= 1e9) return number(y / 1e9, 2) + "B";
+  if (y >= 1e6) return number(y / 1e6, 2) + "M";
+  return number(y, 2);
+}
+
+// Month-end positions preserve the spacing of monthly, quarterly and annual series.
+function monthIndex(period) {
+  return Number(period.slice(0, 4)) * 12 + Number(period.slice(5)) - 1;
+}
+
+function plot(container, item, lines) {
+  const hero = !item;
+  const step = item?.step ?? 3;
+  const unit = item?.unit ?? "×";
+  if (!hero) lines = [{name: item.title, data: item.data, color: "#11100e"}];
+  const values = lines[0].data;
+  const width = container.clientWidth, height = container.clientHeight;
+  if (!width || !height) return;
+  const size = Math.max(12, Math.min(hero ? 18 : 14, width / (hero ? 54 : 32)));
+  const max = Math.max(...lines.flatMap(l => l.data.map(d => d.value)));
+  const {ticks, limit} = yScale(max);
+  const labels = ticks.map(v => axisValue(v, unit));
+  const left = Math.ceil(Math.max(...labels.map(l => l.length)) * size * .56 + 12);
+  const direct = hero && width >= 680;
+  const labelSize = Math.min(19, Math.max(15, width / 55));
+  const right = width - (direct ? Math.ceil(labelSize * 10.2 + 12) : 10);
+  const top = 10, bottom = height - size - 13;
+  const start = monthIndex(values[0].period), end = monthIndex(values.at(-1).period);
+  const x = month => left + (month - start) / (end - start) * (right - left);
+  const y = value => bottom - value / limit * (bottom - top);
+  const pieces = [];
+  const rule = (a,b,c,d,kind) => pieces.push(`<path class="${kind}" d="M${a} ${b}L${c} ${d}"/>`);
+  const textAt = (a,b,text,anchor,attrs = "") =>
+    pieces.push(`<text x="${a}" y="${b}" text-anchor="${anchor}" ${attrs}>${text}</text>`);
+  ticks.forEach((tick,i) => {
+    rule(left, y(tick), right + 6, y(tick), "guide");
+    textAt(left - 9, y(tick) + size * .33, labels[i], "end");
+    rule(left - 4, y(tick), left, y(tick), "axis");
+  });
+  rule(left, top, left, bottom, "axis");
+  rule(left, bottom, right + 6, bottom, "axis");
+  const firstYear = Math.floor(start / 12), lastYear = Math.floor(end / 12);
+  const stride = Math.ceil((lastYear - firstYear) * (size * 3.3) / (right - left));
+  const yearX = year => x(Math.min(end, Math.max(start, year * 12 + (step === 12 ? start % 12 : 0))));
+  for (let year = firstYear; year <= lastYear; year++) {
+    if (year !== lastYear && ((year - firstYear) % stride || yearX(lastYear) - yearX(year) < size * 3.4)) continue;
+    const a = yearX(year);
+    rule(a, bottom, a, bottom + 4, "axis");
+    textAt(Math.max(size * 1.25, Math.min(width - size * 1.3, a)), height - 2, year, "middle");
+  }
+  const launch = x(monthIndex("2022-11"));
+  if (launch >= left && launch <= right) {
+    rule(launch, top, launch, bottom, "marker");
+    const flip = launch + size * 7.6 > right;
+    textAt(launch + (flip ? -7 : 7), top + size * 1.12, "ChatGPT launch", flip ? "end" : "start",
+      `class="launch" font-size="${size * .96}"`);
+  }
+
+  for (const line of lines) {
+    const path = line.data.map(({period, value}) =>
+      x(monthIndex(period)).toFixed(2) + "," + y(value).toFixed(2)).join(" ");
+    pieces.push(`<polyline points="${path}" stroke="${line.color}" stroke-width="${hero ? 2.6 : 2}" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`);
+    pieces.push(`<circle cx="${right}" cy="${y(line.data.at(-1).value)}" r="${hero ? 5.8 : 5}" fill="${hero ? line.color : '#fa8500'}" stroke="var(--paper)" stroke-width="1.4"/>`);
+  }
+  // Reserve a line of space for each end label, even if series converge.
+  if (direct) {
+    let prev = top - labelSize * 1.3;
+    [...lines].sort((a,b) => b.data.at(-1).value - a.data.at(-1).value).forEach((line,i) => {
+      const v = line.data.at(-1).value;
+      const pos = Math.min(bottom - (lines.length - 1 - i) * labelSize * 1.3,
+        Math.max(prev + labelSize * 1.3, y(v)));
+      if (Math.abs(pos - y(v)) > 3) rule(right + 5,y(v),right + 14,pos,"marker");
+      textAt(right + 16, pos + labelSize * .33, line.name + " (" + formatValue(v, unit) + ")", "start",
+        `class="line-name" fill="${line.ink}" font-size="${labelSize}"`);
+      prev = pos;
+    });
+  }
+  const summary = lines.map(line => line.name + " " + formatValue(line.data.at(-1).value, unit)).join(", ");
+  if (hero) {
+    document.querySelector("#legend").innerHTML = direct ? "" : lines.map(l =>
+      `<span style="color:${l.ink}">${l.name} <b>${formatValue(l.data.at(-1).value, unit)}</b></span>`).join("");
+  }
+  container.innerHTML = `<svg width="${width}" height="${height}" font-size="${size}" aria-hidden="true">
+    ${pieces.join("")}<g class="cursor"></g></svg><div class="tip" role="status" hidden></div>`;
+  if (container.hasAttribute("tabindex")) {
+    container.setAttribute("role", "group");
+    container.setAttribute("aria-label", summary + ". Use left and right arrows to read values.");
+  }
+  const tip = container.querySelector(".tip");
+  const cursor = container.querySelector(".cursor");
+  let index = values.length - 1;
+  function show(i) {
+    index = Math.max(0, Math.min(values.length - 1, i));
+    const at = x(monthIndex(values[index].period));
+    cursor.innerHTML = `<path class="cross" d="M${at} ${top}V${bottom}"/>` +
+      lines.map(l => `<circle cx="${at}" cy="${y(l.data[index].value)}" r="4" fill="${l.color}" stroke="white"/>`).join("");
+    tip.innerHTML = `<strong>${periodName(values[index].period, step)}</strong>` +
+      lines.map(l => `<div>${hero ? l.name : ""} <b>${formatValue(l.data[index].value, unit, true)}</b></div>`).join("");
+    tip.hidden = false;
+    const pos = at + tip.offsetWidth + 16 > width ? at - tip.offsetWidth - 12 : at + 12;
+    tip.style.left = Math.max(0, pos) + "px";
+  }
+  function hide() {
+    tip.hidden = true;
+    cursor.replaceChildren();
+  }
+  container.onpointermove = container.onpointerdown = event => {
+    if (event.pointerType === "touch" && container.closest(".indicator")) return;
+    const position = event.clientX - container.getBoundingClientRect().left;
+    show(Math.round((position - left) / (right - left) * (values.length - 1)));
+  };
+  container.onpointerleave = container.onblur = hide;
+  container.onkeydown = event => {
+    const delta = {ArrowLeft: -1, ArrowRight: 1, Home: -Infinity, End: Infinity}[event.key];
+    if (delta !== undefined) {
+      event.preventDefault();
+      show(index + delta);
+    } else if (event.key === "Escape") hide();
+  };
+}
