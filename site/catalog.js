@@ -2,6 +2,8 @@ const providers = {
   ...jobProviders,
   github: ["GitHub Innovation Graph", "https://github.com/github/innovationgraph/blob/main/docs/datasheet.md",
     "GitHub covers public activity. It withholds activity figures below 100 developers. The same person can contribute to multiple topics or languages."],
+  diffusion: ["Microsoft AI Economy Institute", "https://github.com/microsoft/ai-diffusion-report",
+    "Microsoft adjusts aggregated usage signals for device mix, internet access and population. Some activity inside other applications or on local models may be missed. The estimates can be revised."],
   dst: ["DST · NSTMIS", "https://www.nstmis-dst.org/RegularPublication.aspx",
     "India’s Department of Science and Technology publishes fiscal-year figures ending in March. Dashed segments are the department’s estimates based on growth trends across sectors. Revisions to GDP can also change the ratio."],
   openalex: ["OpenAlex", "https://openalex.org/subfields/1702",
@@ -27,7 +29,7 @@ const providers = {
 };
 
 // This is a view of the catalogue. Do not duplicate observations or count highlights twice.
-const impactIds = ["hindi", "torch", "aiHiring", "nlp", "ml", "aiShare", "itSales", "staff", "tcs"];
+const impactIds = ["hindi", "torch", "genAIUse", "nlp", "ml", "aiHiring", "itSales", "staff", "tcs"];
 const categories = ["All charts", "AI impact", ...new Set(window.INDICATORS.map(row => row[2]))];
 const headings = {
   "AI impact": "AI impact", Singularity: "Singularity indicators", Research: "Research & invention",
@@ -52,6 +54,9 @@ function coverageFor(id, source, ref) {
         "GitHub uses the most common location of organisation members. This can differ from the organisation’s legal headquarters.");
       return india("Developers in India",
         "GitHub estimates each developer’s location from their most frequent daily IP location. The project can be based anywhere.");
+    case "diffusion":
+      return india("India · Working-age population",
+        "Usage estimates do not measure time spent, productivity or jobs displaced. Bar widths reflect the length of the reporting period.");
     case "dst":
       return india("India · National R&D",
         "This covers research across the Indian economy, including government, industry and higher education. The national total does not isolate AI spending.");
@@ -116,6 +121,8 @@ function entry([id, title, section, source, ref, unit, note]) {
     if (source === "language") {
       note = `Developers in India who pushed to a public repository containing ${ref} during the quarter. Their own contribution could be in any language in that repository.`;
     }
+  } else if (provider === "diffusion") {
+    url += "/tree/main/data";
   } else if (provider === "dst") {
     url = record?.url || url;
   } else if (provider === "plfs") {
@@ -141,7 +148,8 @@ function entry([id, title, section, source, ref, unit, note]) {
     url += "data/" + (source === "firm" ? "by_firm" : "combined") + ".csv";
   }
   const data = Object.entries(record?.points || {}).map(([period, value]) => ({
-    period, value, estimated:record.estimates?.includes(period) ?? false
+    period, value, estimated:record.estimates?.includes(period) ?? false,
+    ...(source === "diffusion" ? {months:period.startsWith("2025-") ? 6 : 3, note:"Microsoft estimate"} : {})
   }));
   const state = ["failed", "overdue", "unchanged"].find(key => window.INDIA_DATA[key]?.includes(id)) || "updated";
   return {id, title, section, provider, scope, unit, note, url, data, state,

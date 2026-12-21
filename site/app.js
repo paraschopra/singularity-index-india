@@ -72,7 +72,7 @@ function download(items, name) {
   const rows = [["Indicator","Coverage","Geographic basis","Reporting period","Period ending month","Value","Unit","Source","URL","Last successful check","Last change","Status","Series","All new EPF subscribers","Survey cell n","Notes"]];
   for (const item of items) {
     for (const row of item.lines ? jobRows(item) : item.data) {
-      rows.push([item.title, coverageTypes[item.scope.group], item.scope.label, row.label || periodName(row.period, item.step),
+      rows.push([item.title, coverageTypes[item.scope.group], item.scope.label, row.label || periodName(row.period, row.months || item.step),
         row.period, row.value, item.unit, providers[item.provider][0], row.url || item.url, item.checked,
         item.changed, statusOf(item),row.name || "",row.denominator || "",row.sample || "", row.estimated ? "DST estimate" : row.note || ""]);
     }
@@ -137,16 +137,16 @@ function drawCards() {
 }
 
 function description(item) {
-  const cadence = {1:"Monthly", 3:"Quarterly", 12:"Annual"}[item.step];
+  const cadence = item.provider === "diffusion" ? "Half-yearly, then quarterly" : {1:"Monthly", 3:"Quarterly", 12:"Annual"}[item.step];
   return `<p>${item.note}</p>
     <p class="scope-detail">${item.scope.detail}</p>
-    <div class="preview-source">${providers[item.provider][0]} · ${cadence}<br>${periodName(item.data[0].period, item.step)} – ${periodOf(item)}</div>`;
+    <div class="preview-source">${providers[item.provider][0]} · ${cadence}<br>${periodName(item.data[0].period, item.data[0].months || item.step)} – ${periodOf(item)}</div>`;
 }
 
 function estimateNote(item) {
   const estimates = item.data.filter(d => d.estimated);
   if (!estimates.length) return "";
-  const years = estimates.map(d => periodName(d.period, item.step)).join(", ");
+  const years = estimates.map(d => periodName(d.period, d.months || item.step)).join(", ");
   return `<small class="estimate-note">Dashed line · ${years} estimated</small>`;
 }
 
@@ -159,9 +159,7 @@ function impactCaption(item) {
     const peak = item.data.reduce((a,b) => a.value > b.value ? a : b);
     return `Peak of ${formatValue(peak.value,item.unit)} views in ${periodName(peak.period,item.step)}`;
   }
-  if (item.id === "aiShare" && at("2022-12")) {
-    return `AI accounted for ${formatValue(at("2022-12"),"%")} of India-affiliated works in 2022.`;
-  }
+  if (item.provider === "diffusion") return "Microsoft estimates · half-years in 2025, then quarters";
   if (item.provider === "github" && at("2025-12") && latest.period > "2025-12") {
     return `${(latest.value / at("2025-12")).toFixed(1)}× the ${number(at("2025-12"))} contributors in Q4 2025`;
   }
@@ -436,7 +434,7 @@ function details(item) {
       <table>
         <thead><tr><th>Period</th><th>${item.unit}</th></tr></thead>
         <tbody>${[...item.data].reverse().map(d =>
-          `<tr><td>${periodName(d.period, item.step)}${d.estimated ? " · Estimate" : ""}</td><td>${number(d.value,6)}</td></tr>`).join("")}</tbody>
+          `<tr><td>${periodName(d.period, d.months || item.step)}${d.estimated ? " · Estimate" : ""}</td><td>${number(d.value,6)}</td></tr>`).join("")}</tbody>
       </table>
     </details>`}`;
 }

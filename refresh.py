@@ -4,6 +4,7 @@ import io
 import json
 import math
 import os
+import re
 import sys
 import time
 from calendar import month_name
@@ -31,7 +32,7 @@ PAYMENTS = "https://bharat.digital/data/upi-daily.csv"
 IT = "https://fastnusgroup.com/research/indian-it-hiring-headcount/data/"
 WIKI = "https://wikimedia.org/api/rest_v1/metrics/pageviews/aggregate"
 TRADE = "https://comtradeapi.un.org/public/v1/preview/C/A/HS"
-QUARTERLY = {"topic", "language", "github", "hub"}
+QUARTERLY = {"topic", "language", "github", "hub", "diffusion"}
 MONTHLY = {"npci", "wiki", "ember", "plfs"}
 OVERVIEW = {"ml", "nlp", "automation", "pushes"}
 
@@ -219,6 +220,34 @@ class Feeds:
         if count != expected:
             raise ValueError("Incomplete PLFS response")
 
+    def diffusion(self):
+        # Microsoft's releases contain two half-years followed by calendar quarters.
+        base = "microsoft/ai-diffusion-report"
+        files = json.loads(self.fetch(f"https://api.github.com/repos/{base}/contents/data"))
+        releases = []
+        for entry in files:
+            match = re.fullmatch(r"AI_Diffusion_Q([1-4])(20[0-9]{2})_Update.csv", entry["name"])
+            if match:
+                releases.append((match[2], match[1], entry["name"]))
+        _, _, name = max(releases)
+        raw = self.fetch(f"https://raw.githubusercontent.com/{base}/main/data/{name}", binary=True)
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            # The Q2 2026 release encodes Türkiye using Mac Roman.
+            text = raw.decode("mac_roman")
+        data = csv.DictReader(io.StringIO(text))
+        india, = [row for row in data if row["Economy"] == "India"]
+        for field, value in india.items():
+            match = re.fullmatch(r"([HQ])([1-4]) (20[0-9]{2}) AI Diffusion", field)
+            if not match:
+                continue
+            kind, part, year = match.groups()
+            if (kind == "H") != (year == "2025") or not value.endswith("%"):
+                raise ValueError("Unexpected AI diffusion interval or unit")
+            month = int(part) * (6 if kind == "H" else 3)
+            yield f"{year}-{month:02}", float(value[:-1])
+
     def observations(self, item, old):
         source, ref = item.source, item.ref
         if source in {"github", "language", "topic"}:
@@ -265,6 +294,8 @@ class Feeds:
                 if row["project"] == ref + ".wikipedia" and row["agent"] == "user":
                     stamp = row["timestamp"]
                     yield stamp[:4] + "-" + stamp[4:6], row["views"]
+        elif source == "diffusion":
+            yield from self.diffusion()
         elif source == "plfs":
             yield from self.urban_youth(ref)
         elif source == "bank":
@@ -294,14 +325,16 @@ def validate(item, pairs, old, today):
         if (item.step == 3 and start.month % 3) or (item.step == 12 and start.month != year_end):
             raise ValueError("Misaligned period")
         month = start.year * 12 + start.month
-        if previous is not None and month - previous != item.step:
+        interval = 6 if item.source == "diffusion" and period == "2025-12" else item.step
+        if previous is not None and month - previous != interval:
             raise ValueError("Gap or duplicate")
         capped = item.unit == "%" and item.key not in {"college", "school"}
         if not math.isfinite(value) or value <= 0 or (capped and value > 100):
             raise ValueError("Invalid value")
         points[period] = round(value, 6)
         previous = month
-    if len(points) < max(5, 1 + 12 // item.step) or not points.keys() >= old.keys():
+    minimum = 4 if item.source == "diffusion" else max(5, 1 + 12 // item.step)
+    if len(points) < minimum or not points.keys() >= old.keys():
         raise ValueError("Insufficient or lost history")
     if item.key in OVERVIEW and "2022-12" not in points:
         raise ValueError("Missing reference quarter")

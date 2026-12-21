@@ -10,7 +10,7 @@ const catalog = vm.runInContext("catalog", sandbox);
 const { compare, change, yScale, periodName } = sandbox;
 assert.deepEqual(catalog.filter(item => !item.lines).map(m => m.id).sort().join(), Object.keys(sandbox.window.INDIA_DATA.series).sort().join());
 for (const item of catalog.filter(item => !item.lines)) {
-  assert.ok(change(item).includes("YoY"));
+  assert.ok(change(item).includes(item.provider === "diffusion" ? "QoQ" : "YoY"));
   assert.equal(change(item).includes(" pp"), item.unit === "%");
   assert.ok(item.url.startsWith("https://"));
   const max = Math.max(...item.data.map(d => d.value));

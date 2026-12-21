@@ -21,6 +21,7 @@ function compare(years) {
 
 function periodName(period, step) {
   const [year, month] = period.split("-").map(Number);
+  if (step === 6) return `H${month / 6} ${year}`;
   if (step === 3) return `Q${month / 3} ${year}`;
   if (step === 12) return month === 3 ? "FY" + year : String(year);
   return new Date(year, month - 1).toLocaleDateString("en-GB", {month: "short", year: "numeric"});
@@ -51,12 +52,13 @@ function formatValue(value, unit, full = false) {
 function change(item) {
   const value = item.data.at(-1).value;
   const latest = monthIndex(item.data.at(-1).period);
-  const previous = item.data.find(d => monthIndex(d.period) === latest - 12)?.value;
+  const quarterly = item.provider === "diffusion";
+  const previous = item.data.find(d => monthIndex(d.period) === latest - (quarterly ? 3 : 12))?.value;
   if (!previous) return "";
   const pp = item.unit === "%";
   const diff = pp ? value - previous : (value / previous - 1) * 100;
   const amount = number(Math.abs(diff), pp || Math.abs(diff) < 1 ? 2 : Math.abs(diff) >= 100 ? 0 : 1);
-  return `<span class="delta ${diff > 0 ? 'rise' : diff < 0 ? 'fall' : ''}">${diff > 0 ? '+' : diff < 0 ? '−' : ''}${amount}${pp ? " pp" : "%"} YoY</span>`;
+  return `<span class="delta ${diff > 0 ? 'rise' : diff < 0 ? 'fall' : ''}">${diff > 0 ? '+' : diff < 0 ? '−' : ''}${amount}${pp ? " pp" : "%"} ${quarterly ? "QoQ" : "YoY"}</span>`;
 }
 
 function yScale(max, min = 0) {
@@ -138,7 +140,9 @@ function plot(container, item, lines) {
   const direct = hero && width >= 680;
   const labelSize = Math.min(19, Math.max(15, width / 55));
   const right = width - (direct ? Math.ceil(labelSize * 10.6 + 12) : 10);
-  const start = monthIndex(values[0].period), end = monthIndex(values.at(-1).period);
+  const bars = item?.provider === "diffusion";
+  const centre = d => monthIndex(d.period) - (d.months || 0) / 2;
+  const start = monthIndex(values[0].period) - (values[0].months || 0), end = monthIndex(values.at(-1).period);
   const event = latestLaunch(start, end, item);
   const top = event && !hero ? 26 : 10, bottom = height - size - 13;
   const x = month => left + (month - start) / (end - start) * (right - left);
@@ -158,17 +162,31 @@ function plot(container, item, lines) {
   const firstYear = Math.floor(start / 12), lastYear = Math.floor(end / 12);
   const stride = Math.ceil((lastYear - firstYear) * (size * 3.3) / (right - left));
   const yearX = year => x(Math.min(end, Math.max(start, year * 12 + (step === 12 ? start % 12 : 0))));
-  if (lastYear === firstYear) {
+  if (bars) {
+    const space = (right - left) * 3 / (end - start);
+    values.forEach((d,i) => {
+      if (space < 46 && d.months === 3 && i % Math.ceil(46 / space)) return;
+      const label = periodName(d.period, d.months).replace(" 20", " ’");
+      textAt(x(centre(d)), height - 2, label, "middle");
+    });
+  } else if (lastYear === firstYear) {
     values.forEach(({period}, i) => {
       if (i % 2 === 0) textAt(x(monthIndex(period)),height - 2,periodName(period,1).split(" ")[0],"middle");
     });
   }
-  for (let year = firstYear; firstYear < lastYear && year <= lastYear; year++) {
+  for (let year = firstYear; !bars && firstYear < lastYear && year <= lastYear; year++) {
     if (year === firstYear && yearX(firstYear+1) - yearX(firstYear) < size*3.4 && stride === 1) continue;
     if (year !== lastYear && ((year - firstYear) % stride || yearX(lastYear) - yearX(year) < size * 3.4)) continue;
     const a = yearX(year);
     rule(a, bottom, a, bottom + 4, "axis");
     textAt(Math.max(size * 1.25, Math.min(width - size * 1.3, a)), height - 2, year, "middle");
+  }
+  if (bars) {
+    for (const d of values) {
+      const edge = x(monthIndex(d.period));
+      const barWidth = (right - left) * d.months / (end - start);
+      pieces.push(`<rect x="${edge - barWidth * .93}" width="${barWidth * .86}" y="${y(d.value)}" height="${bottom - y(d.value)}" fill="${d.months === 6 ? '#80939d' : '#35586a'}"/>`);
+    }
   }
   const interactive = hero || container.classList.contains("expanded");
   let annotation = "";
@@ -201,12 +219,12 @@ function plot(container, item, lines) {
       }).join(" ");
       pieces.push(`<path d="${path}" ${estimated ? 'stroke-dasharray="4 4" class="estimated"' : ''} stroke="${line.color}" stroke-width="${hero ? 2.6 : item.lines ? 1.8 : 2}" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`);
     };
-    draw(firstEstimate < 0 ? line.data : line.data.slice(0, firstEstimate), false);
+    if (!bars) draw(firstEstimate < 0 ? line.data : line.data.slice(0, firstEstimate), false);
     if (firstEstimate >= 0) draw(line.data.slice(Math.max(0, firstEstimate - 1)), true);
     const state = hero ? byId.get(line.id).state : item.state;
     const color = hero || item.lines ? line.color : "#e5740b";
     const hollow = state !== "updated";
-    pieces.push(`<circle cx="${right}" cy="${y(line.data.at(-1).value)}" r="${hero ? 5 : 4.3}" fill="${hollow ? 'var(--paper)' : color}" stroke="${hollow ? color : 'var(--paper)'}" stroke-width="${hollow ? 2 : 1.4}"/>`);
+    pieces.push(`<circle cx="${x(centre(line.data.at(-1)))}" cy="${y(line.data.at(-1).value)}" r="${hero ? 5 : 4.3}" fill="${hollow ? 'var(--paper)' : color}" stroke="${hollow ? color : 'var(--paper)'}" stroke-width="${hollow ? 2 : 1.4}"/>`);
   }
   // Reserve a line of space for each end label, even if series converge.
   if (direct) {
@@ -238,10 +256,10 @@ function plot(container, item, lines) {
   let index = values.length - 1;
   function show(i) {
     index = Math.max(0, Math.min(values.length - 1, i));
-    const at = x(monthIndex(values[index].period));
+    const at = x(centre(values[index]));
     cursor.innerHTML = `<path class="cross" d="M${at} ${top}V${bottom}"/>` +
       lines.map(l => `<circle cx="${at}" cy="${y(l.data[index].value)}" r="4" fill="${l.color}" stroke="white"/>`).join("");
-    tip.innerHTML = `<strong>${periodName(values[index].period, step)}${values[index].estimated ? " · Estimate" : ""}</strong>` +
+    tip.innerHTML = `<strong>${periodName(values[index].period, values[index].months || step)}${values[index].estimated ? " · Estimate" : ""}</strong>` +
       lines.map(l => `<div>${hero || item.lines ? l.name : ""} <b>${formatValue(l.data[index].value, unit, true)}</b></div>`).join("");
     if (hero) {
       tip.insertAdjacentHTML("beforeend", '<p class="comparison-note">Each line compares activity in India with Q4 2022. The first three count developers on tagged public projects. The last counts pushes.</p>');
@@ -259,6 +277,10 @@ function plot(container, item, lines) {
     if (event.pointerType === "touch" && container.closest(".indicator")) return;
     const position = event.clientX - container.getBoundingClientRect().left;
     const month = start + (position - left) / (right - left) * (end - start);
+    if (bars) {
+      const hit = values.findIndex(d => month <= monthIndex(d.period));
+      return show(hit === -1 ? values.length - 1 : hit);
+    }
     let closest = 0;
     for (let i = 1; i < values.length; i++) {
       if (Math.abs(monthIndex(values[i].period) - month) < Math.abs(monthIndex(values[closest].period) - month)) closest = i;

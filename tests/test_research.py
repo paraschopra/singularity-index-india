@@ -44,3 +44,17 @@ class ResearchTests(unittest.TestCase):
         rows = dict(feeds.observations(item, {}))
         self.assertAlmostEqual(rows["2025-12"], 8.413639, places=6)
         feeds.research.assert_called_with(item.ref, worldwide=True)
+
+    def test_usage_periods_and_encoding(self):
+        feeds = refresh.Feeds(date(2026, 12, 20))
+        feeds.fetch = Mock(side_effect=[
+            '[{"name":"AI_Diffusion_Q22026_Update.csv"}]',
+            b'Economy,H1 2025 AI Diffusion,H2 2025 AI Diffusion,Q1 2026 AI Diffusion,Q2 2026 AI Diffusion\n'
+            b'T\x9frkiye,13.4%,14.6%,17.4%,18.9%\nIndia,14.2%,15.7%,17.6%,18.5%\n'
+        ])
+        item = next(i for i in refresh.INDICATORS if i.key == "genAIUse")
+        rows = list(feeds.observations(item, {}))
+        self.assertEqual(refresh.validate(item, rows, {}, feeds.today),
+                         {"2025-06": 14.2, "2025-12": 15.7, "2026-03": 17.6, "2026-06": 18.5})
+        with self.assertRaises(ValueError):
+            refresh.validate(item, rows[:2] + rows[3:] + [("2026-09", 20)], {}, feeds.today)

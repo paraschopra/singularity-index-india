@@ -2,13 +2,19 @@
 
 [Explore the charts](https://paraschopra.github.io/singularity-index-india/) · [Data sources and candidates](SOURCES.md) · [Update history](https://github.com/paraschopra/singularity-index-india/commits/main/site/data.js)
 
-A static collection of 109 charts about AI, software, energy, the economy and society in India. Inspired by [Will DePue’s Singularity Index](https://singularity-index.org/). This is an independent project.
+A static collection of 113 charts about AI, software, energy, the economy and society in India. Inspired by [Will DePue’s Singularity Index](https://singularity-index.org/). This is an independent project.
 
-The first 18 charts cover AI project activity, research, public model repositories, automation and the Indian IT industry. Another 91 charts give context across research, software, hardware, electricity, work and society. The sections reflect relevance, regardless of whether a series grew or shrank.
+[AI impact](https://paraschopra.github.io/singularity-index-india/#impact) leads the chart grid with nine selected shifts in readership, public software activity, adoption, recruitment and staffing. The same charts also appear under their original topics. Search, the source list and CSV exports count each only once. We chose this mix after looking at the series, so it cannot estimate how common these changes are or establish that AI caused them.
 
 The overview compares public GitHub activity in India. It shows developers who pushed to projects tagged `nlp`, `automation` and `machine-learning`, alongside the number of public pushes. Each series is divided by its own Q4 2022 reading. The comparison ends at the latest shared quarter. Individual charts show the latest complete period in their own source.
 
-Each chart marks only the latest launch within its visible date range. The milestones are [ChatGPT on 30 November 2022](https://openai.com/index/chatgpt/), [Claude Code’s limited preview on 24 February 2025](https://www.anthropic.com/news/claude-3-7-sonnet) and the [Codex launch on 6 October 2025](https://openai.com/index/codex-now-generally-available/) after its [May preview](https://openai.com/index/introducing-codex/). Changing the marker leaves the Q4 2022 baseline intact. [The linked comparison](https://paraschopra.github.io/singularity-index-india/#q4-2025) calculates each change from the previous calendar quarter using the saved data. We selected the markers after seeing the data. Event dates alone cannot identify the cause of a change. The cross-country and topic comparisons use [GitHub’s Q2 2026 data release](https://github.com/github/innovationgraph/tree/db6ccdf6a8938e10a4304447e3e302562fda3e64/data). We matched Indian topics reported in both Q4 2025 and Q1 2026 by exact tag. An unreported tag has no assumed value. Weather, adoption of digital infrastructure, platform policies, coverage and business cycles can all shift the indicators. The charts are descriptive and share some underlying data.
+Each chart uses at most one milestone. Readership, research, IT company and labour series favour ChatGPT when visible. Other series mark the most recent launch in range. The milestones are [ChatGPT on 30 November 2022](https://openai.com/index/chatgpt/), [Claude Code’s limited preview on 24 February 2025](https://www.anthropic.com/news/claude-3-7-sonnet) and the [Codex launch on 6 October 2025](https://openai.com/index/codex-now-generally-available/) after its [May preview](https://openai.com/index/introducing-codex/). Changing the marker leaves the Q4 2022 baseline intact. [The linked comparison](https://paraschopra.github.io/singularity-index-india/#q4-2025) calculates each change from the previous calendar quarter using the saved data. We selected the markers after seeing the data. Event dates alone cannot identify the cause of a change. The cross-country and topic comparisons use [GitHub’s Q2 2026 data release](https://github.com/github/innovationgraph/tree/db6ccdf6a8938e10a4304447e3e302562fda3e64/data). We matched Indian topics reported in both Q4 2025 and Q1 2026 by exact tag. An unreported tag has no assumed value. Weather, adoption of digital infrastructure, platform policies, coverage and business cycles can all shift the indicators. The charts are descriptive and share some underlying data.
+
+## Research and adoption
+
+- [Generative AI use](https://paraschopra.github.io/singularity-index-india/#genAIUse) uses Microsoft’s population-adjusted estimates. The two 2025 observations cover half-years and the 2026 observations cover quarters. The latest change is in percentage points from the preceding quarter.
+- [R&D intensity](https://paraschopra.github.io/singularity-index-india/#rnd), [nominal R&D spending](https://paraschopra.github.io/singularity-index-india/#rndSpend) and the [private share](https://paraschopra.github.io/singularity-index-india/#rndPrivate) use Indian fiscal years. A dashed segment marks projections, also identified in the data table and exports.
+- [India’s share of AI research worldwide](https://paraschopra.github.io/singularity-index-india/#aiGlobal) and [AI’s share of India-affiliated research](https://paraschopra.github.io/singularity-index-india/#aiShare) have different denominators. Both count international collaborations with an Indian affiliation.
 
 ## Jobs comparisons
 
@@ -46,7 +52,7 @@ Press `/` to search, select a chart to open its source and data table, and use t
 
 ## Refresh and verify
 
-Use Python 3.12 and Node.js 22 or newer. The core feeds and tests use standard libraries. To process a new JobSpeak PDF locally, install Tesseract with English support and run `pip install pypdfium2==5.15.2 Pillow==13.0.0`. The weekly workflow prepares these readers separately so missing PDF tools do not block other updates.
+Use Python 3.12 and Node.js 22 or newer. The offline tests use standard libraries. Refreshing the R&D report requires pypdfium2. JobSpeak also uses Pillow and Tesseract with English support. To install the Python dependencies, run `pip install pypdfium2==5.15.2 Pillow==13.0.0`. The weekly workflow prepares these readers separately so missing PDF tools do not block other updates.
 
 ```sh
 python refresh.py
