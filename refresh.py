@@ -8,6 +8,7 @@ import sys
 import time
 from collections import Counter
 from datetime import date, datetime, timedelta
+from email.utils import parsedate_to_datetime
 from functools import cache
 from pathlib import Path
 from typing import NamedTuple
@@ -56,6 +57,20 @@ INDICATORS = [Indicator(*row) for row in read_js(SITE / "indicators.js", "window
 TRADE_CODES = ",".join(i.ref for i in INDICATORS if i.source == "trade")
 
 
+def retry_delay(error):
+    if not isinstance(error, HTTPError) or error.code >= 500:
+        return 2
+    if error.code != 429:
+        return None
+    after = error.headers.get("Retry-After", "") if error.headers else ""
+    if after.isdecimal():
+        return int(after)
+    try:
+        return max(1, math.ceil(parsedate_to_datetime(after).timestamp() - time.time()))
+    except (ValueError, TypeError, OverflowError):
+        return 15
+
+
 class Feeds:
     """Responses (including network failures) are shared only within this run."""
 
@@ -63,6 +78,7 @@ class Feeds:
         self.today = today
         self.deadline = time.monotonic() + seconds
         self.failed_urls = set()
+        self.next_trade_request = 0
 
     @cache
     def fetch(self, url):
@@ -71,7 +87,10 @@ class Feeds:
         request = Request(url, headers={
             "User-Agent": "SingularityIndexIndia/1.0 (https://github.com/paraschopra/singularity-index-india)"
         })
+        trade = url.startswith(TRADE + "?")
         for attempt in range(2):
+            if trade:
+                time.sleep(max(0, self.next_trade_request - time.monotonic()))
             remaining = self.deadline - time.monotonic()
             if remaining < 1:
                 raise TimeoutError("Refresh budget exhausted")
@@ -82,10 +101,14 @@ class Feeds:
                         raise ValueError("Incomplete Hub listing")
                     return response.read().decode("utf-8-sig")
             except OSError as error:
-                if attempt or isinstance(error, HTTPError) and error.code < 500:
+                delay = retry_delay(error)
+                if attempt or delay is None or delay > 60 or time.monotonic() + delay >= self.deadline:
                     self.failed_urls.add(url)
                     raise
-                time.sleep(2)
+                time.sleep(delay)
+            finally:
+                if trade:
+                    self.next_trade_request = time.monotonic() + 6
 
     def rows(self, url):
         return csv.DictReader(io.StringIO(self.fetch(url)))
@@ -286,7 +309,8 @@ def refresh(path=OUTPUT, today=TODAY, indicators=INDICATORS, feeds=None):
     temp.write_text(PREFIX + json.dumps(snapshot, indent=2, sort_keys=True, allow_nan=False) + ";\n", encoding="utf-8")
     temp.replace(path)
     summary = f"{len(indicators) - len(failed)} checked, {len(failed)} unavailable, {len(series)} published."
-    print(summary)
+    if path == OUTPUT:
+        print(summary)
     if os.getenv("GITHUB_STEP_SUMMARY") and path == OUTPUT:
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as log:
             print(summary, file=log)

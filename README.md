@@ -2,11 +2,24 @@
 
 [Explore the charts](https://paraschopra.github.io/singularity-index-india/) · [Data sources and candidates](SOURCES.md) · [Update history](https://github.com/paraschopra/singularity-index-india/commits/main/site/data.js)
 
-A static collection of 21 charts about AI, software, energy, the economy and society in India. Inspired by [Will DePue’s Singularity Index](https://singularity-index.org/). This is an independent project.
+A static collection of 100 charts about AI, software, energy, the economy and society in India. Inspired by [Will DePue’s Singularity Index](https://singularity-index.org/). This is an independent project.
 
-The overview compares four series with a common history starting in 2020. Each quarter is divided by the series’ own Q4 2022 reading. Monthly electricity data are summed over each complete calendar quarter. The overview ends at the latest common quarter. Individual charts show the newest complete period available in their own source.
+The first 18 charts cover AI project activity, research, public model repositories, automation and the Indian IT industry. Another 82 charts give context across research, software, hardware, electricity, work and society. The sections reflect relevance, regardless of whether a series grew or shrank.
+
+The overview compares public GitHub activity in India. It shows developers who pushed to projects tagged `nlp`, `automation` and `machine-learning`, alongside the number of public pushes. Each series is divided by its own Q4 2022 reading. The comparison ends at the latest shared quarter. Individual charts show the latest complete period in their own source.
 
 A vertical line marks the [launch of ChatGPT](https://openai.com/index/chatgpt/). The base quarter includes the launch. Weather, adoption of digital infrastructure, platform policies, coverage and business cycles can all shift the indicators. The charts are descriptive and share some underlying data.
+
+## Reading the markers
+
+| Marker | Meaning |
+|---|---|
+| Filled endpoint | The last check found new or revised data. |
+| Hollow endpoint | The check brought no new data. Monthly, quarterly and annual series often stay the same for several weeks. |
+| Saved data | The request or validation failed. The chart retains the previous observations and last successful check date. |
+| Overdue | The feed responded, but its latest period ended more than 3 months ago for monthly series, 7 months for quarterly series or 24 months for annual series. These editorial thresholds allow for publication lag. |
+
+Chart details and CSV files distinguish the last successful check from the last time the index recorded a change. Neither date measures the publication date of a report.
 
 ## Run locally
 
@@ -25,11 +38,11 @@ node tests/charts.cjs
 ```
 
 - [The GitHub Actions workflow](.github/workflows/pages.yml) runs at 07:17 IST each Monday (01:47 UTC). The **Run workflow** button on `main` starts the same refresh on demand. Pushes to `main` test and deploy the checked-in snapshot.
-- `refresh.py` checks cadence, closed periods, ranges, missing history and alignment within each source group. Observations use the last month of their reporting period as a sorting key. Annual readings are annual figures even when the key ends in December.
+- `refresh.py` checks cadence, closed periods, ranges, gaps and lost history for each chart separately. Observations use the last month of their reporting period as a sorting key. Annual readings are annual figures even when the key ends in December.
 - Each successful check records an India-local date. The workflow commits changes to `site/data.js` and publishes only `site/` to GitHub Pages. Historical values can change when a publisher revises a release. Inspect the Git diff for those revisions.
-- A partial refresh exits with code 2. Valid sources update while affected charts keep the previous observations and check dates. A warning appears in the workflow and on the page. If all sources fail or tests fail, the published site stays in place. A feed that responds successfully with unchanged data can still be behind schedule.
+- An unavailable source produces a workflow warning. Each run retries all sources. Even if all requests fail, the saved snapshot can publish with the affected charts marked. A first-time failure with no saved readings is listed in Sources and omitted from charts until it succeeds. Without any usable snapshot, or if verification fails, the existing site stays in place. The refresh has a nine-minute request budget to leave time for validation and deployment.
 - The OpenAlex requests can run without a key. If shared request limits become an issue, set the optional `OPENALEX_API_KEY` repository secret or local environment variable. The key is used only during refresh.
-- To add a series, define its collector in `refresh.py`, describe its coverage and units in `site/catalog.js`, and update the tests and [source guide](SOURCES.md).
+- To add a series, add a row to [site/indicators.js](site/indicators.js) with the ID, title, section, source, query or field, unit and note. Both Python and the browser use this registry. Add any new collectors in `refresh.py`, source descriptions in `site/catalog.js`, and update the tests and [source guide](SOURCES.md).
 
 ## Credits
 

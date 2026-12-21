@@ -102,3 +102,25 @@ class DataTests(unittest.TestCase):
         result = self.run_check(self.points, self.points[:-1] + [("2026-10", 99)])
         self.assertEqual(result["unchanged"], ["one"])
         self.assertEqual(result["series"]["two"]["changed"], "2026-12-21")
+
+    def test_rate_limit_waits_and_recovers(self):
+        error = refresh.HTTPError("https://example.org", 429, "Slow down", {"Retry-After": "12"}, None)
+        with patch("refresh.urlopen") as connect, patch("refresh.time.sleep") as sleep:
+            ok = connect.return_value
+            ok.__enter__.return_value.read.return_value = b"ok"
+            connect.side_effect = [error, ok]
+            feeds = refresh.Feeds(self.today)
+            self.assertEqual(feeds.fetch("https://example.org"), "ok")
+            self.assertEqual(feeds.fetch("https://example.org"), "ok")
+            sleep.assert_called_once_with(12)
+            self.assertEqual(connect.call_count, 2)
+
+    def test_long_retry_wait_is_deferred(self):
+        error = refresh.HTTPError("https://example.org", 429, "Slow down", {"Retry-After": "3600"}, None)
+        with patch("refresh.urlopen", side_effect=error) as connect, patch("refresh.time.sleep") as sleep:
+            feeds = refresh.Feeds(self.today)
+            for _ in range(2):
+                with self.assertRaises(OSError):
+                    feeds.fetch("https://example.org")
+            sleep.assert_not_called()
+            connect.assert_called_once()
