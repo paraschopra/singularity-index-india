@@ -19,6 +19,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
+import payments
 import research
 
 SITE = Path(__file__).parent / "site"
@@ -34,7 +35,9 @@ WIKI = "https://wikimedia.org/api/rest_v1/metrics/pageviews/aggregate"
 TRADE = "https://comtradeapi.un.org/public/v1/preview/C/A/HS"
 DIFFUSION_LIST = "https://api.github.com/repos/microsoft/ai-diffusion-report/contents/data"
 QUARTERLY = {"topic", "language", "github", "hub", "diffusion"}
-MONTHLY = {"npci", "wiki", "ember", "plfs", "statcounter"}
+MONTHLY = {"npci", "wiki", "ember", "plfs", "statcounter", "payments"}
+INSTITUTIONS = {"IIT Madras": "I24676775", "IISc": "I59270414", "IIT Delhi": "I68891433"}
+POVERTY = {"$3.00": "SI.POV.DDAY", "$4.20": "SI.POV.LMIC"}
 OVERVIEW = {"ml", "nlp", "automation", "pushes"}
 
 
@@ -284,6 +287,37 @@ class Feeds:
             shares[period] = {"search": search, "social": social, "ai": ai}
         return shares
 
+    def bank(self, ref, start="2010"):
+        url = f"https://api.worldbank.org/v2/country/IND/indicator/{ref}?format=json&per_page=100"
+        payload = json.loads(self.fetch(url))
+        if ref in POVERTY.values() and payload[1][0]["indicator"]["value"].find("2021 PPP") < 0:
+            raise ValueError("Poverty threshold basis changed")
+        for row in payload[1]:
+            if row["countryiso3code"] != "IND" or row["indicator"]["id"] != ref:
+                raise ValueError("Unexpected World Bank series")
+            if row["date"] >= start and row["value"] is not None:
+                yield row["date"] + "-12", row["value"]
+
+    def comparison(self, item):
+        if item.source == "payments":
+            return payments.comparison(self, item.ref)
+        if item.source == "statePatents":
+            return research.state_patents(self)
+        if item.key == "poverty":
+            return {label: list(self.bank(ref, "2004")) for label, ref in POVERTY.items()}, None
+        if item.key == "institutePapers":
+            return {name: {f"{year}-12": value for year, value in
+                           self.research(f"institutions.id:{code},type:article").items()}
+                    for name, code in INSTITUTIONS.items()}, None
+        if item.key == "itComparison":
+            fields = {"Staff": "headcount", "Sales": "revenue_usd_m", "Sales/staff": "rev_per_avg_employee_usd"}
+            lines = {}
+            for label, ref in fields.items():
+                raw = dict(self.observations(item._replace(ref=ref), {}))
+                lines[label] = {p: 100 * v / raw["2023-03"] for p, v in raw.items() if p >= "2021-03"}
+            return lines, None
+        raise ValueError("Unknown comparison")
+
     def observations(self, item, old):
         source, ref = item.source, item.ref
         if source in {"github", "language", "topic"}:
@@ -335,13 +369,13 @@ class Feeds:
             yield from self.diffusion()
         elif source == "plfs":
             yield from self.urban_youth(ref)
+        elif source == "shodh":
+            end = self.today.year - 1
+            url = ("https://shodhganga.inflibnet.ac.in/handle/10603/398655/simple-search?"
+                   f"filterquery=%5B2019+TO+{end}%5D&filtername=dateIssued&filtertype=equals")
+            yield from research.thesis_counts(self.fetch(url)).items()
         elif source == "bank":
-            url = f"https://api.worldbank.org/v2/country/IND/indicator/{ref}?format=json&per_page=100"
-            for row in json.loads(self.fetch(url))[1]:
-                if row["countryiso3code"] != "IND" or row["indicator"]["id"] != ref:
-                    raise ValueError("Unexpected World Bank series")
-                if row["date"] >= "2010" and row["value"] is not None:
-                    yield row["date"] + "-12", row["value"]
+            yield from self.bank(ref)
         elif source == "ev":
             for row in csv.reader(io.StringIO(self.fetch(f"https://ourworldindata.org/grapher/{ref}.csv"))):
                 if row[1] == "IND":
@@ -363,12 +397,12 @@ def validate(item, pairs, old, today):
                 continue
         elif start >= today.replace(day=1):
             continue
-        year_end = 3 if item.source in {"it", "firm", "dst"} else 12
+        year_end = 3 if item.source in {"it", "firm", "dst", "statePatents"} else 6 if item.source == "aishe" else 12
         if (item.step == 3 and start.month % 3) or (item.step == 12 and start.month != year_end):
             raise ValueError("Misaligned period")
         month = start.year * 12 + start.month
         interval = 6 if item.source == "diffusion" and period == "2025-12" else item.step
-        if previous is not None and month - previous != interval:
+        if previous is not None and (month == previous or (item.key != "poverty" and month - previous != interval)):
             raise ValueError("Gap or duplicate")
         capped = item.unit == "%" and item.key not in {"college", "school"}
         if (not math.isfinite(value) or value < 0 or
@@ -392,6 +426,30 @@ def overdue(last, step, today):
     return age > {1: 3, 3: 7, 12: 24}[step]
 
 
+def comparison_data(feeds, item, prior, today):
+    """Only publish a comparison when all lines cover exactly the same periods."""
+    groups, url = feeds.comparison(item)
+    names = list(groups)
+    if len(names) < 2 or (prior and set(prior["names"]) != set(names)):
+        raise ValueError("Comparison groups changed")
+    saved = dict(zip(prior.get("names", []), [prior.get("points", {}), *prior.get("peers", [])]))
+    lines = []
+    for name, readings in groups.items():
+        old = saved.get(name, {})
+        pairs = readings.items() if isinstance(readings, dict) else readings
+        if item.source == "statePatents":
+            # DST publishes a rolling five-year table. Preserve earlier editions.
+            pairs = [(k, v) for k, v in old.items() if k < min(readings)] + list(pairs)
+        points = validate(item, pairs, old, today)
+        if lines and points.keys() != lines[0].keys():
+            raise ValueError("Misaligned comparison")
+        lines.append(points)
+    metadata = {"names": names, "peers": lines[1:]}
+    if url:
+        metadata["url"] = url
+    return lines[0], metadata
+
+
 def refresh(path=OUTPUT, today=TODAY, indicators=INDICATORS, feeds=None):
     feeds = feeds or Feeds(today)
     previous = read_js(path, PREFIX)["series"] if path.exists() else {}
@@ -407,14 +465,22 @@ def refresh(path=OUTPUT, today=TODAY, indicators=INDICATORS, feeds=None):
                 points = validate(item, fiscal.items(), old, today)
                 if not set(metadata["estimates"]) <= points.keys():
                     raise ValueError("Unclosed fiscal year in estimates")
+            elif item.source == "aishe":
+                counts, url = research.enrolment(feeds)
+                latest = counts[item.ref]
+                pairs = [(k, v) for k, v in old.items() if k < min(latest)] + list(latest.items())
+                points = validate(item, pairs, old, today)
+                metadata = {"url": url}
+            elif item.source in {"payments", "statePatents"} or item.key in {"poverty", "institutePapers", "itComparison"}:
+                points, metadata = comparison_data(feeds, item, prior, today)
             else:
                 points = validate(item, feeds.observations(item, old), old, today)
-                if item.source == "openalex" and f"{today.year}-12" in points:
-                    metadata["provisional"] = f"{today.year}-12"
                 if item.key in {"aiShare", "aiGlobal"}:
                     metadata["ratios"] = feeds.research_ratios(item)
                 if item.source == "statcounter":
                     metadata["shares"] = feeds.referrals()
+            if item.source == "openalex" and f"{today.year}-12" in points:
+                metadata["provisional"] = f"{today.year}-12"
         except Exception as error:
             # Error URLs can contain an optional API key. Keep logs to the ID and error type.
             reason = f"HTTP {error.code}" if isinstance(error, HTTPError) else type(error).__name__
@@ -425,7 +491,7 @@ def refresh(path=OUTPUT, today=TODAY, indicators=INDICATORS, feeds=None):
             continue
 
         same = old == points and all(prior.get(k) == metadata.get(k)
-                                     for k in ("estimates", "provisional", "shares", "ratios"))
+                                     for k in ("estimates", "provisional", "shares", "ratios", "names", "peers"))
         if same:
             unchanged.append(key)
         changed = str(today) if not same else prior.get("changed", prior.get("checked"))

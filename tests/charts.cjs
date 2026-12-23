@@ -8,9 +8,9 @@ for (const file of ["data.js", "indicators.js", "job-data.js", "jobs.js", "catal
 }
 const catalog = vm.runInContext("catalog", sandbox);
 const { compare, change, yScale, periodName } = sandbox;
-assert.deepEqual(catalog.filter(item => !item.lines && !item.survey).map(m => m.id).sort().join(), Object.keys(sandbox.window.INDIA_DATA.series).sort().join());
+assert.deepEqual(catalog.filter(item => !item.feed && !item.survey && item.state !== 'archive').map(m => m.id).sort().join(), Object.keys(sandbox.window.INDIA_DATA.series).sort().join());
 for (const item of catalog.filter(item => !item.lines && !item.survey)) {
-  if (item.data.at(-1).provisional || item.provider === "statcounter") {
+  if (item.data.at(-1).provisional || ["statcounter", "shodh"].includes(item.provider)) {
     assert.equal(change(item), "");
     if (item.data.at(-1).provisional) assert.ok(change({...item, data:item.data.slice(0,-1)}).includes("YoY"));
   } else {
@@ -77,11 +77,11 @@ vm.runInContext('byId.set("example", {data:[{period:"2025-09",value:120},{period
 assert.equal(quarterChange("example", "2025-09"), null);
 assert.equal(quarterChange("example", "2025-12"), -25);
 assert.equal(quarterChange("example", "2026-03"), 50);
-const jobs = catalog.filter(item => item.lines);
+const jobs = catalog.filter(item => item.feed);
 assert.equal(jobs.length,6);
 assert.equal(new Set(catalog.map(item => item.id)).size,catalog.length);
-for (const chart of jobs) {
-  for (const line of chart.lines) {
+for (const chart of catalog.filter(item => item.lines)) {
+  for (const line of chart.allLines || chart.lines) {
     assert.ok(line.data.every(p => Number.isFinite(p.value)));
     assert.equal(line.data.map(d=>d.period).join(), chart.data.map(d=>d.period).join());
   }
@@ -125,5 +125,31 @@ for (const item of catalog.filter(item => ["aiShare", "aiGlobal"].includes(item.
 }
 for (const item of catalog.filter(i => i.provider === "statcounter")) {
   for (const {value, shares} of item.data) assert.ok(Math.abs(value - 10000 * shares.ai / shares.search) < 1e-5);
+}
+const get = id => catalog.find(item => item.id === id);
+assert.equal(periodName("2024-06",12),"2023–24");
+assert.equal(sandbox.formatValue(23.3,"Per 1,000 live births"), "23.3 / 1k");
+assert.equal(sandbox.formatValue(141.6,"2015 = 100"), "141.6");
+assert.equal(sandbox.formatValue(123e9,"2015 US$"), "$123B");
+for (const chart of catalog.filter(i => i.allLines)) {
+  assert.ok(chart.measure && chart.lines.length <= 4);
+  assert.ok(chart.lines.every(line => line.color && line.name));
+  assert.equal(new Set(chart.allLines.map(l => l.name)).size, chart.allLines.length);
+}
+const states = get("statePatents");
+assert.equal(states.allLines.length,16);
+assert.equal(states.lines.map(l => l.name).join(), "Tamil Nadu,Karnataka,Maharashtra");
+assert.equal(sandbox.selectedLines(states.allLines, ["Bihar"])[0].data[0].value, 62);
+assert.equal(states.allLines.reduce((sum,l) => sum + l.data.find(d => d.period === "2025-03").value, 0), 68201);
+for (const line of get("itComparison").lines) {
+  assert.equal(line.data.find(d => d.period === "2023-03").value,100);
+}
+assert.equal(get("paymentSize").lines.length,4);
+assert.equal(get("poverty").lines[1].url.includes("SI.POV.LMIC"),true);
+assert.ok(get("institutePapers").lines.every(l => l.url.includes("institutions.id:") &&
+  l.data.at(-1).provisional === get("institutePapers").data.at(-1).provisional));
+for (const id of ["crime","iitPatents"]) {
+  assert.ok(get(id).data.every(d => d.url.includes(".pdf")));
+  assert.equal(get(id).state,"archive");
 }
 console.log("Chart checks passed.");

@@ -16,7 +16,8 @@ const statusOf = item => statusLabels[item.state];
 
 function freshness(item) {
   if (item.survey) return '<p class="freshness">One survey, fielded April–May 2026. This comparison stays fixed until another comparable survey is available.</p>';
-  if (item.lines) {
+  if (item.state === "archive" && !item.feed) return `<p class="freshness">Historical series · Manually checked ${dateLabel(item.checked)}</p>`;
+  if (item.feed) {
     const text = {
       archive: "Historical comparison. We keep different survey designs separate.",
       paused: "EPFO paused this payroll series after July 2025.",
@@ -39,13 +40,17 @@ function freshness(item) {
 const periodOf = item => item.survey ? "Apr–May 2026" : periodName(item.data.at(-1).period, item.step) + (item.data.at(-1).estimated ? " est." : item.data.at(-1).provisional ? " provisional" : "");
 
 $("#checked").innerHTML = `Checked ${dateLabel(snapshot.checked)}`;
-const pendingCount = catalog.filter(item => item.lines && needsNote(item)).length + snapshot.failed.length;
+const pendingCount = catalog.filter(item => item.feed && needsNote(item)).length + snapshot.failed.length;
 if (pendingCount) {
   $("#checked").classList.add("warning");
   $("#checked").innerHTML += ` <a href="#sources">${pendingCount} pending</a>`;
 }
 
-function jobRows(item) {
+function comparisonRows(item) {
+  if (item.allLines) {
+    return item.allLines.flatMap(line => line.data.map(d => ({...d, name:line.name, url:line.url})))
+      .sort((a,b) => b.period.localeCompare(a.period));
+  }
   const rows = [];
   for (const line of item.lines) {
     for (const {period, value} of line.data) {
@@ -84,10 +89,10 @@ function rowNote(row) {
 function download(items, name) {
   const rows = [["Indicator","Coverage","Geographic basis","Reporting period","Period ending month","Value","Unit","Source","URL","Last successful check","Last change","Status","Series","All new EPF subscribers","Survey cell n","Notes"]];
   for (const item of items) {
-    for (const row of item.lines ? jobRows(item) : item.data) {
+    for (const row of item.lines ? comparisonRows(item) : item.data) {
       rows.push([item.title, coverageTypes[item.scope.group], item.scope.label, row.label || periodName(row.period, row.months || item.step),
-        row.provisional ? "" : row.period, row.value, item.unit, providers[item.provider][0], row.url || item.url, item.checked,
-        item.changed, statusOf(item),row.name || "",row.denominator || "",row.sample || "", rowNote(row)]);
+        row.provisional || item.id === "poverty" ? "" : row.period, row.value, item.unit, providers[item.provider][0], row.url || item.url, item.checked,
+        item.changed, statusOf(item),row.name || "",row.denominator || "",row.sample || "", rowNote(row) || (item.provider === "payments" ? "Measure of India, CC BY 4.0" : item.provider === "shodh" ? "Repository coverage may be incomplete" : "")]);
     }
   }
   const csv = rows.map(row => row.map(v => '"' + String(v).replaceAll('"', '""') + '"').join(",")).join("\r\n");
@@ -124,9 +129,9 @@ $("#range").onclick = event => {
 };
 
 function comparisonReading(item) {
-  const measure = item.unit === "YoY %" ? "YoY growth" : item.unit === "Subscribers" ? "New registrations" :
-    item.provider === "epfo" ? "Share of registrations" : "Share of age group";
-  return `<div class="job-reading">
+  const measure = item.measure || (item.unit === "YoY %" ? "YoY growth" : item.unit === "Subscribers" ? "New registrations" :
+    item.provider === "epfo" ? "Share of registrations" : "Share of age group");
+  return `<div class="job-reading${item.id === "statePatents" ? " state-reading" : ""}">
     <div>${measure}<span>${periodOf(item)}</span></div>
     <div class="job-legend">${item.lines.map(line => `<span style="color:${line.color}">
       <i></i>${line.name} <b>${formatValue(line.data.at(-1).value, item.unit)}</b></span>`).join("")}</div>
@@ -156,13 +161,15 @@ function drawCards() {
 
 function description(item) {
   if (item.survey) return `<p>${item.note}</p><p class="scope-detail">${item.scope.detail}</p><div class="preview-source">YouGov · April–May 2026</div>`;
-  const cadence = item.provider === "diffusion" ? "Half-yearly, then quarterly" : {1:"Monthly", 3:"Quarterly", 12:"Annual"}[item.step];
+  const cadence = item.id === "poverty" ? "Survey years" : item.provider === "diffusion" ? "Half-yearly, then quarterly" : {1:"Monthly", 3:"Quarterly", 12:"Annual"}[item.step];
   return `<p>${item.note}</p>
     <p class="scope-detail">${item.scope.detail}</p>
     <div class="preview-source">${providers[item.provider][0]} · ${cadence}<br>${periodName(item.data[0].period, item.data[0].months || item.step)} – ${periodOf(item)}</div>`;
 }
 
 function estimateNote(item) {
+  if (item.id === "iitTheses") return '<small class="estimate-note">Recent deposits may be incomplete</small>';
+  if (item.id === "institutePapers" && item.data.at(-1).provisional) return '<small class="estimate-note">Dashed lines · indexing in progress</small>';
   if (item.data.at(-1).provisional) {
     const prior = item.data.at(-2);
     return `<small class="estimate-note">Dashed line · indexing in progress. ${prior.period.slice(0,4)}: ${formatValue(prior.value,item.unit)}</small>`;
@@ -201,7 +208,7 @@ function card(item, section) {
   const warning = item.state === "failed" ? "last successful check " + dateLabel(item.checked) :
     item.state === "review" ? "new release to verify" : "awaiting a newer period";
   const caption = item.survey ? "YouGov · Multiple answers allowed" : section === "AI impact" ? impactCaption(item) : "";
-  const footer = item.lines && !needsNote(item) ? item.provider === "naukri" ? "Oct–Nov 2026 pooled result in details" :
+  const footer = item.id === "statePatents" && !needsNote(item) ? "Open to compare other states" : item.feed && !needsNote(item) ? item.provider === "naukri" ? "Oct–Nov 2026 pooled result in details" :
     item.provider === "epfo" ? "Paused · Apr–Jul 2025 provisional" : "Historical · separate survey design" : caption;
   const accessibleValue = item.survey ? item.data.map(row => row.name+" "+row.value+"%").join(", ") : item.lines ? item.lines.map(line => line.name + " " + formatValue(line.data.at(-1).value,item.unit)).join(", ") : formatValue(item.data.at(-1).value,item.unit);
   return `<article class="indicator" data-chart="${item.id}">
@@ -310,7 +317,7 @@ function filterIndicators() {
     if (category && (categories[category] === "AI impact" ? !impactIds.includes(item.id) :
         item.section !== categories[category])) return false;
     if (coverage.value && coverage.value !== item.scope.group) return false;
-    const text = [item.title, item.note, item.lines?.map(l => l.name).join(" "), item.scope.label, coverageTypes[item.scope.group], headings[item.section], providers[item.provider][0]].join(" ").toLowerCase();
+    const text = [item.title, item.note, (item.allLines || item.lines)?.map(l => l.name).join(" "), item.scope.label, coverageTypes[item.scope.group], headings[item.section], providers[item.provider][0]].join(" ").toLowerCase();
     return terms.every(term => term === "ai" ? /\bai\b|artificial intelligence|ai4bharat/.test(text) : text.includes(term));
   });
   for (const button of $("#categories").children) {
@@ -410,18 +417,22 @@ function sourceList() {
   }).join("") + '<a href="https://github.com/paraschopra/singularity-index-india/blob/main/SOURCES.md">More sources under consideration</a>';
 }
 
-function jobTable(item) {
-  const rows = jobRows(item);
+function comparisonTable(item) {
+  const rows = comparisonRows(item);
   const extra = item.provider === "epfo" ? "All ages" : item.provider === "exposure" ? "Sample n" : "";
   return `<details><summary>Data table (${rows.length} observations)</summary>
     ${extra === "Sample n" ? "<p class='context'>Sample n counts surveyed workers in each cell. Estimates use survey weights and the full urban age group as denominator. Three-month means have no single sample size.</p>" : ""}
     <table class="job-table"><thead><tr><th>Period</th><th>Group</th><th>${item.unit}</th>${extra ? `<th>${extra}</th>` : ""}</tr></thead>
-    <tbody>${rows.map(row => `<tr><td>${row.label || periodName(row.period,item.step)}${row.note ? `<small>${row.note}</small>` : ""}</td>
-      <td>${row.name}</td><td>${number(row.value,4)}</td>${extra ? `<td>${row.denominator || row.sample ? number(row.denominator || row.sample) : "—"}</td>` : ""}</tr>`).join("")}</tbody></table>
+    <tbody>${rows.map(row => `<tr><td>${row.label || periodName(row.period,item.step)}${rowNote(row) ? `<small>${rowNote(row)}</small>` : ""}</td>
+      <td>${row.url ? `<a href="${row.url}">${row.name}</a>` : row.name}</td><td>${number(row.value,item.unit === "INR" ? 2 : 4)}</td>${extra ? `<td>${row.denominator || row.sample ? number(row.denominator || row.sample) : "—"}</td>` : ""}</tr>`).join("")}</tbody></table>
   </details>`;
 }
 
 function relatedContext(item) {
+  if (item.id === "itComparison") return '<p class="context">See the raw <a href="#staff">workforce</a>, <a href="#itSales">revenue</a> and <a href="#revenue">revenue per employee</a>. All three lines share company data and each equals 100 in FY2023.</p>';
+  if (item.id === "poverty") return '<p class="context">The World Bank labels survey rounds by their starting year. The 2023 point covers 2023–24. Both <a href="https://data.worldbank.org/indicator/SI.POV.DDAY?locations=IN">$3.00</a> and <a href="https://data.worldbank.org/indicator/SI.POV.LMIC?locations=IN">$4.20</a> are international poverty lines.</p>';
+  if (item.id === "institutePapers") return `<p class="context">OpenAlex queries · ${item.allLines.map(l => `<a href="${l.url}">${l.name}</a>`).join(" · ")}. See also IIT Madras <a href="#iitPatents">patent filings</a> and <a href="#iitTheses">theses</a>.</p>`;
+  if (item.provider === "payments") return '<p class="context">Compare <a href="#upiSplit">UPI counts</a>, <a href="#upiMeans">UPI averages</a> and <a href="#paymentSize">payment methods</a>. The first two share NPCI data. The third uses RBI figures. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p>';
   if (item.survey) return '<p class="context">See the <a href="https://www.businesstoday.in/technology/artificial-intelligence/story/ai-assistants-close-in-on-search-engines-as-indias-online-discovery-habits-shift-yougov-542181-2026-07-10">published survey results</a> or compare with <a href="#searchReferrals">website referrals</a>, which measure clicks.</p>';
   if (item.provider === "statcounter") return '<p class="context">The ratio fell sharply in October and November 2026. The source does not establish why or whether chatbot use fell. See <a href="#aiSearch">what people say they use</a>. This ratio adapts <a href="https://gs.statcounter.com/search-vs-social-vs-ai-chatbot-market-share/all/india">Statcounter Global Stats</a> under <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>.</p>';
   if (item.provider === "openalex" && item.data.at(-1).provisional) {
@@ -456,7 +467,7 @@ function dataTable(item) {
   if (item.data.at(-1).ratio) return `<details><summary>Calculation by publication year</summary>
     <table class="share-table"><thead><tr><th>Year</th><th>AI with India</th><th>${item.id === "aiGlobal" ? "AI worldwide" : "All with India"}</th><th>Share</th></tr></thead>
     <tbody>${[...item.data].reverse().map(d => `<tr><td>${d.period.slice(0,4)}${d.provisional ? " (prov.)" : ""}</td><td>${number(d.ratio[0])}</td><td>${number(d.ratio[1])}</td><td>${formatValue(d.value,"%")}</td></tr>`).join("")}</tbody></table></details>`;
-  if (item.lines) return jobTable(item);
+  if (item.lines) return comparisonTable(item);
   if (item.survey) return `<details><summary>Survey responses</summary><table><thead><tr><th>Channel</th><th>Used in past 30 days</th></tr></thead>
     <tbody>${item.data.map(d => `<tr><td>${d.name}</td><td>${d.value}%</td></tr>`).join("")}</tbody></table></details>`;
   if (item.provider === "statcounter") return `<details><summary>Monthly referral data</summary>
@@ -468,14 +479,25 @@ function dataTable(item) {
       <table>
         <thead><tr><th>Period</th><th>${item.unit}</th></tr></thead>
         <tbody>${[...item.data].reverse().map(d =>
-          `<tr><td>${periodName(d.period, d.months || item.step)}${d.estimated ? " · Estimate" : d.provisional ? " · Provisional" : ""}</td><td>${number(d.value,6)}</td></tr>`).join("")}</tbody>
+          `<tr><td>${d.url ? `<a href="${d.url}">${periodName(d.period,item.step)}</a>` : periodName(d.period, d.months || item.step)}${d.estimated ? " · Estimate" : d.provisional ? " · Provisional" : ""}</td><td>${number(d.value,6)}</td></tr>`).join("")}</tbody>
       </table>
     </details>`;
+}
+
+function stateChooser(item) {
+  const options = item.allLines.map(line => line.name);
+  return `<fieldset class="state-picker"><legend>Compare up to three states or territories</legend>
+    ${item.lines.map((line, i) => `<select aria-label="Area ${i+1}">
+      ${i ? '<option value="">None</option>' : ""}
+      ${options.map(name => `<option ${line.name === name ? "selected" : ""}>${name}</option>`).join("")}
+    </select>`).join("")}
+    <small>The table and download include all areas.</small></fieldset>`;
 }
 
 function details(item) {
   const [name, url, description] = providers[item.provider];
   return `<div class="detail-coverage" data-scope="${item.scope.group}">${item.scope.label}</div>
+    ${item.id === "statePatents" ? stateChooser(item) : ""}
     ${reading(item)}
     <div class="plot expanded" data-id="${item.id}" tabindex="0"></div>
     ${estimateNote(item)}
@@ -483,7 +505,7 @@ function details(item) {
     ${item.provider === "naukri" ? jobNotes(item) : ""}
     <p>${item.note}</p>
     ${relatedContext(item)}
-    ${item.lines && item.provider !== "naukri" ? jobNotes(item) : ""}
+    ${item.feed && item.provider !== "naukri" ? jobNotes(item) : ""}
     <p class="scope-detail">${item.scope.detail}</p>
     <div class="citation">
       <a href="${item.url}">${name} ${icon("arrow")}</a>
@@ -500,7 +522,20 @@ function details(item) {
 
 function drawDetails() {
   const node = $(".expanded");
-  if (node && dialog.open) plot(node, catalog.find(i => i.id === node.dataset.id));
+  if (!node || !dialog.open) return;
+  const item = byId.get(node.dataset.id);
+  const picker = $(".state-picker");
+  if (!picker) return plot(node, item);
+  const selects = [...picker.querySelectorAll("select")];
+  const selected = selects.map(s => s.value).filter(Boolean);
+  for (const select of selects) {
+    for (const option of select.options) {
+      option.disabled = option.value !== select.value && selected.includes(option.value);
+    }
+  }
+  const view = {...item, lines:selectedLines(item.allLines, selected)};
+  $("#dialog-body .job-reading").outerHTML = comparisonReading(view);
+  plot(node, view);
 }
 
 function quarterNote() {
@@ -555,6 +590,7 @@ function route() {
   $("#dismiss").focus({preventScroll:true});
   dialog.scrollTop = 0;
   if (item) {
+    if (item.id === "statePatents") $(".state-picker").onchange = drawDetails;
     $("#csv").onclick = () => download([item], "india-" + item.id);
     drawDetails();
   }

@@ -23,6 +23,7 @@ function periodName(period, step) {
   const [year, month] = period.split("-").map(Number);
   if (step === 6) return `H${month / 6} ${year}`;
   if (step === 3) return `Q${month / 3} ${year}`;
+  if (step === 12 && month === 6) return (year-1) + "–" + String(year).slice(-2);
   if (step === 12) return month === 3 ? "FY" + year : String(year);
   return new Date(year, month - 1).toLocaleDateString("en-GB", {month: "short", year: "numeric"});
 }
@@ -42,7 +43,10 @@ function formatValue(value, unit, full = false) {
   if (unit === "Per 10,000 search referrals") return value === 0 ? "≈0" : "≈" + number(value, 0);
   if (unit === "INR") return "₹" + number(value, full ? 2 : 0);
   if (unit === "Per million") return number(value, full ? 6 : 0) + " / M";
-  const prefix = unit === "US$" ? "$" : unit === "PPP $" ? "Int$ " : "";
+  if (unit === "Per 1,000 live births") return number(value, 1) + " / 1k";
+  if (unit === "Per 100,000 people") return number(value, 1) + " / 100k";
+  if (unit.endsWith("= 100")) return number(value, full ? 4 : 1);
+  const prefix = unit === "US$" || unit === "2015 US$" ? "$" : unit === "PPP $" ? "Int$ " : "";
   if (!full && value >= 1e6) {
     const [scale, suffix] = value >= 1e9 ? [1e9, "B"] : [1e6, "M"];
     return prefix + number(value / scale, value < scale * 10 ? 2 : 1) + suffix;
@@ -51,7 +55,7 @@ function formatValue(value, unit, full = false) {
 }
 
 function change(item) {
-  if (item.data.at(-1).provisional || item.provider === "statcounter" || item.survey) return "";
+  if (item.data.at(-1).provisional || item.provider === "statcounter" || item.provider === "shodh" || item.survey) return "";
   const value = item.data.at(-1).value;
   const latest = monthIndex(item.data.at(-1).period);
   const quarterly = item.provider === "diffusion";
@@ -153,7 +157,8 @@ function plot(container, item, lines) {
   const bars = item?.provider === "diffusion";
   const centre = d => monthIndex(d.period) - (d.months || 0) / 2;
   const start = monthIndex(values[0].period) - (values[0].months || 0), end = monthIndex(values.at(-1).period);
-  const event = latestLaunch(start, end, item);
+  const dots = item?.id === "poverty";
+  const event = dots ? null : latestLaunch(start, end, item);
   const top = event && !hero ? 26 : 10, bottom = height - size - 13;
   const x = month => left + (month - start) / (end - start) * (right - left);
   const y = value => bottom - (value - base) / (limit - base) * (bottom - top);
@@ -229,7 +234,11 @@ function plot(container, item, lines) {
       }).join(" ");
       pieces.push(`<path d="${path}" ${estimated ? 'stroke-dasharray="4 4" class="estimated"' : ''} stroke="${line.color}" stroke-width="${hero ? 2.6 : item.lines ? 1.8 : 2}" fill="none" stroke-linejoin="round" stroke-linecap="round"/>`);
     };
-    if (!bars) draw(firstEstimate < 0 ? line.data : line.data.slice(0, firstEstimate), false);
+    if (dots) {
+      for (const point of line.data.slice(0,-1)) {
+        pieces.push(`<circle cx="${x(centre(point))}" cy="${y(point.value)}" r="3.6" fill="${line.color}"/>`);
+      }
+    } else if (!bars) draw(firstEstimate < 0 ? line.data : line.data.slice(0, firstEstimate), false);
     if (firstEstimate >= 0) draw(line.data.slice(Math.max(0, firstEstimate - 1)), true);
     const state = hero ? byId.get(line.id).state : item.state;
     const color = hero || item.lines ? line.color : "#e5740b";

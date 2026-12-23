@@ -415,3 +415,9 @@ td+td,th+th {text-align:right}
 .expanded.survey-plot {cursor:auto;max-height:210px;font-size:clamp(14px,2vw,17px)}
 .ratio-unit {white-space:normal;font:clamp(13px,1vw,16px)/1.15 var(--sans);color:var(--muted)}
 .chart-credit {display:inline-block;position:relative;font-size:13px;color:var(--muted);margin-top:.65em}
+
+.state-reading .job-legend {grid-template-columns:1fr}
+.state-picker {display:flex;flex-wrap:wrap;gap:8px;border:0;padding:0;margin:18px 0}
+.state-picker legend {font-size:15px;margin-bottom:8px;padding:0}
+.state-picker select {min-width:0;flex:1 1 145px;padding:6px;border:1px solid var(--rule);background:var(--paper);font:inherit;font-size:15px;color:inherit}
+.state-picker small {flex-basis:100%;font-size:13px;color:var(--muted)}

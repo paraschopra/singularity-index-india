@@ -1,5 +1,17 @@
 const providers = {
   ...jobProviders,
+  payments: ["Measure of India · NPCI and RBI", "https://measure.thisindianlife.today/data/",
+    "Measure of India republishes NPCI ecosystem statistics and RBI Payment System Indicators. These charts use monthly counts and nominal rupee amounts under CC BY 4.0. A few large payments can raise the mean. Revisions and rounding can cause differences from the separate UPI totals."],
+  aishe: ["Ministry of Education · AISHE", "https://aishe.gov.in/document-category/aishe-final-reports/",
+    "The All India Survey on Higher Education reports national enrolment by level. Labels show academic years. AISHE carries forward some earlier responses and estimates postgraduate enrolment at some missing colleges."],
+  statePatents: ["DST · State patent applications", "https://www.nstmis-dst.org/RegularPublication.aspx",
+    "Table 32 of the 2025–26 S&T Indicators compiles patent office figures by fiscal year ending in March. The table groups the remaining states and union territories together."],
+  shodh: ["Shodhganga · INFLIBNET", "https://shodhganga.inflibnet.ac.in/handle/10603/398655/",
+    "The doctoral thesis repository reports the year of completion separately from the upload date. Only records with a completion year are counted."],
+  iitm: ["IIT Madras annual reports", "https://www.iitm.ac.in/annual-reports",
+    "The institute reports intellectual property filings by category for each financial year ending in March. The data table links to each report."],
+  ncrb: ["National Crime Records Bureau", "https://www.ncrb.mha.gov.in/uploads/files/TABLE119.pdf",
+    "Crime in India, Table 1.1. The denominator is the projected mid-year population. Reporting and enforcement practices influence how many cases police register."],
   github: ["GitHub Innovation Graph", "https://github.com/github/innovationgraph/blob/main/docs/datasheet.md",
     "GitHub covers public activity. It withholds activity figures below 100 developers. The same person can contribute to multiple topics or languages."],
   diffusion: ["Microsoft AI Economy Institute", "https://github.com/microsoft/ai-diffusion-report",
@@ -38,7 +50,7 @@ const categories = ["All charts", "AI impact", ...new Set(window.INDICATORS.map(
 const headings = {
   "AI impact": "AI impact", Singularity: "Singularity indicators", Research: "Research & invention",
   Software: "Software development", Hardware: "Chips & hardware",
-  Energy: "Energy & electrification", Work: "Work & the economy", Society: "Digital life & education",
+  Energy: "Energy & electrification", Work: "Work & the economy", Society: "Digital life, education & welfare",
 };
 
 // Scope describes what was selected, independently of the publisher's location.
@@ -67,7 +79,21 @@ function coverageFor(id, source, ref) {
     case "statcounter":
       return india("India · Outbound web clicks",
         "We divide the AI chatbot share by the search engine share in one all-platform referral dataset. Published percentages are rounded to 0.01 percentage points. The ratio is approximate, especially at very low values.");
+    case "payments":
+      return linked(id === "paymentSize" ? "Indian payment systems" : "India’s UPI network",
+        "Coverage follows payment systems. The data count transactions, including repeat payments by the same person.");
+    case "statePatents":
+      return india("India · States and territories",
+        "The distribution covers domestic filings across all fields. It does not identify AI patents or the location of the research.");
+    case "aishe":
+      return india("India · Higher education",
+        "Counts cover all fields of study in Indian higher education, regardless of student nationality.");
+    case "shodh":
+      return linked("IIT Madras · Repository",
+        "Only theses deposited in IIT Madras’s collection are visible. A change in coverage can resemble a change in research output.");
     case "openalex":
+      if (id === "institutePapers") return linked("Three Indian institutions",
+        "Affiliation determines inclusion. International co-authors count. The three institutions illustrate individual histories and do not represent all Indian universities.");
       return linked("Indian institutional affiliation",
         "Each work counts once if any author lists an Indian institution. International collaborations qualify, even if most authors work abroad.");
     case "it":
@@ -102,7 +128,7 @@ function coverageFor(id, source, ref) {
         "Hosting location can differ from the location of the website owner and its visitors.");
       if (id === "youth") return india("All India · ages 15–24",
         "This modelled annual estimate includes urban and rural residents. The monthly urban survey uses ages 15–29.");
-      if (["ict", "ictShare", "tech", "ictGoods"].includes(id)) return india("Exports from India",
+      if (["ict", "ictShare", "tech", "ictGoods", "exportsReal", "exportVolume", "manufacturedShare"].includes(id)) return india("Exports from India",
         "India is the exporting economy. Its customers can be in any country.");
       if (id === "ictImports") return india("Imports into India",
         "India is the importing economy. Suppliers can be in any country.");
@@ -113,6 +139,16 @@ function coverageFor(id, source, ref) {
   }
 }
 
+
+const comparisonMeasures = {
+  statePatents:"Applications", institutePapers:"Articles", itComparison:"FY2023 = 100",
+  upiSplit:"Transactions", upiMeans:"Mean payment", paymentSize:"Mean payment",
+  poverty:"Population below each line"
+};
+
+function selectedLines(lines, names) {
+  return names.map((name, i) => ({...lines.find(line => line.name === name), color:jobPalette[i]}));
+}
 
 function entry([id, title, section, source, ref, unit, note]) {
   const scope = coverageFor(id, source, ref);
@@ -130,12 +166,13 @@ function entry([id, title, section, source, ref, unit, note]) {
     }
   } else if (provider === "diffusion") {
     url += "/tree/main/data";
-  } else if (provider === "dst") {
+  } else if (["dst","statePatents","aishe","payments"].includes(provider)) {
     url = record?.url || url;
   } else if (provider === "plfs") {
     url = `https://api.mospi.gov.in/api/plfs/getData?indicator_code=${ref}&frequency_code=3&limit=200&page=1`;
   } else if (provider === "openalex") {
-    url = "https://api.openalex.org/works?filter=institutions.country_code:IN," + encodeURIComponent(ref) + "&group_by=publication_year";
+    if (id === "institutePapers") url = "https://api.openalex.org/works?filter=institutions.id:I24676775%7CI59270414%7CI68891433,type:article&group_by=publication_year";
+    else url = "https://api.openalex.org/works?filter=institutions.country_code:IN," + encodeURIComponent(ref) + "&group_by=publication_year";
   } else if (provider === "bank") {
     url = "https://data.worldbank.org/indicator/" + ref + "?locations=IN";
   } else if (provider === "hub") {
@@ -161,7 +198,21 @@ function entry([id, title, section, source, ref, unit, note]) {
     ...(source === "diffusion" ? {months:period.startsWith("2025-") ? 6 : 3, note:"Microsoft estimate"} : {})
   }));
   const state = ["failed", "overdue", "unchanged"].find(key => window.INDIA_DATA[key]?.includes(id)) || "updated";
-  return {id, title, section, provider, scope, unit, note, url, data, state,
+  const comparison = {};
+  const links = {
+    institutePapers:["I24676775","I59270414","I68891433"].map(code =>
+      "https://api.openalex.org/works?filter=institutions.country_code:IN,institutions.id:"+code+",type:article&group_by=publication_year"),
+    poverty:[url,"https://data.worldbank.org/indicator/SI.POV.LMIC?locations=IN"]
+  }[id];
+  if (record?.names) {
+    const columns = [record.points, ...record.peers];
+    const allLines = record.names.map((name, i) => ({
+      name, url:links?.[i], data:data.map(d => ({...d, value:columns[i][d.period]}))
+    }));
+    const names = id === "statePatents" ? ["Tamil Nadu", "Karnataka", "Maharashtra"] : record.names;
+    Object.assign(comparison, {measure:comparisonMeasures[id], allLines, lines:selectedLines(allLines, names)});
+  }
+  return {id, title, section, provider, scope, unit, note, url, data, state, ...comparison,
     step: record?.step, checked: record?.checked, changed: record?.changed};
 }
 
@@ -177,7 +228,37 @@ const searchSurvey = {
       note:"YouGov survey, urban India, weekly online searchers, n > 950, multiple answers allowed"}))
 };
 
+// Fixed readings transcribed from reporting tables. Keep a page link for each observation.
+const archiveDate = "2026-12-23";
+const patentArchive = {
+  id:"iitPatents", title:"IIT Madras patent filings", section:"Research", provider:"iitm", unit:"Applications",
+  url:providers.iitm[1], step:12, checked:archiveDate, changed:archiveDate, state:"archive",
+  scope:{group:"linked",label:"IIT Madras · Indian filings",
+    detail:"The applicant is IIT Madras. The institute may collaborate with researchers elsewhere."},
+  note:"Indian patent applications filed by IIT Madras. The count excludes PCT and international filings, other forms of intellectual property and grants on earlier applications.",
+  data:[
+    [2022,144,"Annual%20Reports/Annual-Report-2021-2022-Final.pdf",393],
+    [2023,163,"Annual%20Reports/IITMadras-Annual-Report-22-23.pdf",392],
+    [2024,293,"Annual%20Reports/Annual%20Report%202023-20224_Final_Printing.pdf",519],
+    [2025,298,"Others/Annual%20Report%202024-25%20final%20upload.pdf",384],
+    [2026,352,"Annual%20Reports/IITM_Annual_Report_2025-2026__WEB.pdf",739]
+  ].map(([year,value,path,page]) => ({period:year+"-03",value,url:"https://www.iitm.ac.in/sites/default/files/"+path+"#page="+page}))
+};
+
+const crimeArchive = {
+  id:"crime", title:"Registered crime rate", section:"Society", provider:"ncrb", unit:"Per 100,000 people",
+  url:providers.ncrb[1], step:12, checked:archiveDate, changed:archiveDate, state:"archive",
+  scope:{group:"india",label:"India · Police registrations",
+    detail:"These figures count first information reports (FIRs) under the main criminal code and special and local laws. Unreported crimes are missing."},
+  note:"Cases registered per 100,000 residents. Enforcement of COVID restrictions affected 2020. The Bharatiya Nyaya Sanhita replaced the Indian Penal Code in July 2024, changing the offences recorded.",
+  data:[383.5,385.5,487.8,445.9,422.2,448.3,418.9].map((value, i) => ({period:(2018+i)+"-12",value,
+    url:i < 3 ? "https://www.ncrb.mha.gov.in/uploads/2022/July/11/custom/crime-in-india/Table-1-1_4-2020.pdf" :
+      i === 3 ? "https://www.ncrb.mha.gov.in/uploads/files/TABLE11.pdf" : providers.ncrb[1]}))
+};
+
 const registry = window.INDICATORS.map(entry);
+registry.splice(registry.findIndex(item => item.id === "iitTheses"), 0, patentArchive);
+registry.splice(registry.findIndex(item => item.id === "poverty") + 1, 0, crimeArchive);
 registry.splice(registry.findIndex(item => item.id === "searchReferrals"), 0, searchSurvey);
 registry.splice(registry.findIndex(item => item.section === "Work"), 0, ...jobCharts.map(makeComparison));
 const catalog = registry.filter(item => item.data.length);

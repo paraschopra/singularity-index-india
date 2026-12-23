@@ -82,3 +82,94 @@ def read_report(feeds):
     return {key: (series, {"estimates": estimates,
                            "url": f"{url}#page={funding[1] if key == 'private' else gdp[1]}"})
             for key, series in points.items()}
+
+
+AISHE = "https://aishe.gov.in/document-category/aishe-final-reports/"
+
+
+def year_columns(header, month):
+    years = []
+    for start, end in re.findall(r"(20\d\d)-(\d\d)\b", header):
+        year = int(start) + 1
+        if year % 100 != int(end):
+            raise ValueError("Invalid year range")
+        years.append(f"{year}-{month}")
+    if len(years) < 5 or years != sorted(set(years)):
+        raise ValueError("Incomplete or unordered years")
+    return years
+
+
+def extract_enrolment(text):
+    if "Based on Actual response" not in text:
+        raise ValueError("Missing survey basis")
+    _, body = re.split(r"(?m)^Year\s+(?=20\d\d-)", text)
+    periods = year_columns(body.splitlines()[0], "06")
+    result = {}
+    for label in ("Ph.D.", "Post Graduate"):
+        values, = re.findall(r"(?m)^" + re.escape(label) + r" ([\d, ]+)", body)
+        counts = [int(s.replace(",", "")) for s in values.split()]
+        result[label] = dict(zip(periods, counts, strict=True))
+    return result
+
+
+@cache
+def enrolment(feeds):
+    import pypdfium2 as pdf
+
+    reports = re.findall(r'href="(https://cdnbbsr\.s3waas\.gov\.in/[^"]+\.pdf)"'
+                         r'\s+aria-label="View, AISHE Final Report (20\d\d)-\d\d PDF', feeds.fetch(AISHE))
+    url, start = max(reports, key=lambda pair: pair[1])
+    with pdf.PdfDocument(feeds.fetch(url, binary=True)) as doc:
+        for page, sheet in enumerate(doc, 1):
+            text = sheet.get_textpage().get_text_range()
+            if "Level wise enrolment over past 5 years" in text and "Based on Actual response" in text:
+                data = extract_enrolment(text)
+                if max(data["Ph.D."]) != f"{int(start)+1}-06":
+                    raise ValueError("Unexpected survey vintage")
+                return data, f"{url}#page={page}"
+    raise ValueError("Missing enrolment table")
+
+
+def extract_patents(text):
+    header, = [line for line in text.splitlines() if "State/Union Territory" in line]
+    periods = year_columns(header, "03")
+    series = {}
+    for line in text.splitlines():
+        match = re.fullmatch(r"(?:\d+ )?([A-Za-z /()]+?) ((?:\d+ )+\d+)", line.strip())
+        if not match:
+            continue
+        label, values = match.groups()
+        if label in series:
+            raise ValueError("Duplicate patent row")
+        series[label] = dict(zip(periods, map(int, values.split()), strict=True))
+    totals = series.pop("TOTAL")
+    if ("Others (States/UTs)" not in series or len(series) < 16
+            or any(sum(row[p] for row in series.values()) != totals[p] for p in periods)):
+        raise ValueError("Incomplete state patent counts")
+    return series
+
+
+@cache
+def state_patents(feeds):
+    import pypdfium2 as pdf
+
+    url = latest_report(feeds.fetch(PUBLICATIONS))
+    with pdf.PdfDocument(feeds.fetch(url, binary=True)) as doc:
+        for page, sheet in enumerate(doc, 1):
+            text = sheet.get_textpage().get_text_range()
+            if "PATENT APPLICATIONS FILED BY DIFFERENT STATES IN INDIA" in text and "State/Union Territory" in text:
+                return extract_patents(text), f"{url}#page={page}"
+    raise ValueError("Missing state patent statistics")
+
+
+def thesis_counts(html):
+    """Read the Year Completed filter, never the upload dates in the results."""
+    total, = re.findall(r"Results \d+-\d+ of (\d+) ", html)
+    if "Indian Institute of Technology Madras" not in html or "Year Completed" not in html:
+        raise ValueError("Unexpected collection")
+    matches = re.findall(r'<span class="badge">(\d+)</span>\s*<a href="/handle/10603/398655/'
+                         r'[^"]*filtername=dateIssued[^"]*"\s+title="Filter by (\d{4})">', html)
+    counts = {year + "-12": int(count) for count, year in matches}
+    if not counts or len(matches) != len(counts) or sum(counts.values()) != int(total):
+        raise ValueError("Incomplete completion-year counts")
+    return counts
