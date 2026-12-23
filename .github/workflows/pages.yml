@@ -36,7 +36,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }}
         run: python refresh.py
-      - name: Check hiring, payroll and survey releases
+      - name: Check Naukri JobSpeak releases
         if: github.event_name != 'push'
         run: python jobs.py
       - name: Validate data and charts

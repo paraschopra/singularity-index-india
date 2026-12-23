@@ -44,7 +44,6 @@ function formatValue(value, unit, full = false) {
   if (unit === "INR") return "₹" + number(value, full ? 2 : 0);
   if (unit === "Per million") return number(value, full ? 6 : 0) + " / M";
   if (unit === "Per 1,000 live births") return number(value, 1) + " / 1k";
-  if (unit === "Per 100,000 people") return number(value, 1) + " / 100k";
   if (unit.endsWith("= 100")) return number(value, full ? 4 : 1);
   const prefix = unit === "US$" || unit === "2015 US$" ? "$" : unit === "PPP $" ? "Int$ " : "";
   if (!full && value >= 1e6) {
@@ -55,7 +54,7 @@ function formatValue(value, unit, full = false) {
 }
 
 function change(item) {
-  if (item.data.at(-1).provisional || item.provider === "statcounter" || item.provider === "shodh" || item.survey) return "";
+  if (item.data.at(-1).provisional || item.provider === "statcounter" || item.provider === "shodh") return "";
   const value = item.data.at(-1).value;
   const latest = monthIndex(item.data.at(-1).period);
   const quarterly = item.provider === "diffusion";
@@ -86,7 +85,6 @@ function yScale(max, min = 0) {
 function axisValue(y, unit) {
   if (unit === "YoY %") return number(y, 1) + "%";
   if (unit === "×" || unit === "%") return number(y, 2) + unit;
-  if (unit === "Subscribers" && y >= 1000) return number(y / 1e3,1) + "k";
   if (y >= 1e9) return number(y / 1e9, 2) + "B";
   if (y >= 1e6) return number(y / 1e6, 2) + "M";
   return number(y, 2);
@@ -122,7 +120,7 @@ const launches = [
 function latestLaunch(start, end, item) {
   const chat = launches[0];
   const atChat = eventPosition(chat.date);
-  if (item && ["wiki","openalex","it","naukri","exposure","epfo","plfs","dst"].includes(item.provider)
+  if (item && ["wiki","openalex","it","naukri","plfs","dst"].includes(item.provider)
       && start <= atChat && atChat <= end) return chat;
   return launches.findLast(event => {
     const at = eventPosition(event.date);
@@ -131,14 +129,6 @@ function latestLaunch(start, end, item) {
 }
 
 function plot(container, item, lines) {
-  if (item?.survey) {
-    container.removeAttribute("tabindex");
-    container.classList.add("survey-plot");
-    container.innerHTML = item.data.map(row =>
-      `<div><span>${row.name}</span><div><i style="width:${row.value}%"></i></div><b>${row.value}%</b></div>`
-    ).join("");
-    return;
-  }
   const hero = !item;
   const step = item?.step ?? 3;
   const unit = item?.unit ?? "×";

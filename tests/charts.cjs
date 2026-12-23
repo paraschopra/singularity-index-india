@@ -8,8 +8,8 @@ for (const file of ["data.js", "indicators.js", "job-data.js", "jobs.js", "catal
 }
 const catalog = vm.runInContext("catalog", sandbox);
 const { compare, change, yScale, periodName } = sandbox;
-assert.deepEqual(catalog.filter(item => !item.feed && !item.survey && item.state !== 'archive').map(m => m.id).sort().join(), Object.keys(sandbox.window.INDIA_DATA.series).sort().join());
-for (const item of catalog.filter(item => !item.lines && !item.survey)) {
+assert.deepEqual(catalog.filter(item => !item.feed).map(m => m.id).sort().join(), Object.keys(sandbox.window.INDIA_DATA.series).sort().join());
+for (const item of catalog.filter(item => !item.lines)) {
   if (item.data.at(-1).provisional || ["statcounter", "shodh"].includes(item.provider)) {
     assert.equal(change(item), "");
     if (item.data.at(-1).provisional) assert.ok(change({...item, data:item.data.slice(0,-1)}).includes("YoY"));
@@ -48,7 +48,7 @@ assert.equal(periodName("2025-06",3),"Q2 2025");
 assert.equal(periodName("2025-03",12),"FY2025");
 for (const item of catalog) {
   assert.ok(item.note.length > 20, item.id);
-  assert.ok(["updated", "overdue", "failed", "unchanged", "paused","review","archive"].includes(item.state));
+  assert.ok(["updated", "overdue", "failed", "unchanged", "review"].includes(item.state));
   if (sandbox.window.INDIA_DATA.failed.includes(item.id)) assert.equal(item.state, "failed");
 }
 
@@ -78,7 +78,10 @@ assert.equal(quarterChange("example", "2025-09"), null);
 assert.equal(quarterChange("example", "2025-12"), -25);
 assert.equal(quarterChange("example", "2026-03"), 50);
 const jobs = catalog.filter(item => item.feed);
-assert.equal(jobs.length,6);
+assert.equal(jobs.map(item => item.id).sort().join(), "aiHiring,juniorHiring");
+assert.ok(jobs.every(item => item.feed === "naukri"));
+assert.equal(registry.map(item => item.id).sort().join(),
+  [...sandbox.window.INDICATORS.map(row => row[0]), "aiHiring", "juniorHiring"].sort().join());
 assert.equal(new Set(catalog.map(item => item.id)).size,catalog.length);
 for (const chart of catalog.filter(item => item.lines)) {
   for (const line of chart.allLines || chart.lines) {
@@ -87,15 +90,11 @@ for (const chart of catalog.filter(item => item.lines)) {
   }
 }
 const charts = Object.fromEntries(jobs.map(item => [item.id, item]));
-assert.equal(charts.exposureHistory.data.at(-1).period,"2024-06");
-assert.equal(charts.exposure2025.data[0].period,"2025-06");
-assert.equal(charts.exposure2025.data.at(-1).value.toFixed(2),"6.02");
 assert.equal(charts.aiHiring.data[0].period,"2024-08");
 assert.ok(charts.aiHiring.lines[1].data.some(p=>p.value<0));
 assert.ok(!charts.juniorHiring.data.some(p=>p.period==="2026-11"));
 assert.ok(yScale(32,-42).base<=-42 && yScale(32,-42).limit>=32);
 assert.ok(yScale(-1,-3).limit>=0);
-assert.equal(charts.epfoShare.lines[1].data.at(-1).value.toFixed(2),"26.90");
 const picks = vm.runInContext("sectionItems('AI impact', catalog)", sandbox);
 assert.equal(new Set(picks.map(item => item.id)).size, picks.length);
 assert.ok(picks.every(item => catalog.includes(item)));
@@ -114,11 +113,7 @@ for (const item of rd) {
   const first = item.data.findIndex(d => d.estimated);
   if (first >= 0) assert.ok(item.data.slice(first).every(d => d.estimated));
 }
-const survey = catalog.find(item => item.id === "aiSearch");
-assert.equal(survey.state,"archive");
-assert.equal(survey.data.map(x => x.value).join(),"65,57,49,48");
-assert.ok(!picks.some(item => ["aiHiring", "aiSearch", "searchReferrals"].includes(item.id)));
-assert.equal(survey.section, "Society");
+assert.ok(!picks.some(item => ["aiHiring", "searchReferrals"].includes(item.id)));
 assert.equal(charts.aiHiring.section, "Work");
 for (const item of catalog.filter(item => ["aiShare", "aiGlobal"].includes(item.id))) {
   for (const d of item.data) assert.ok(Math.abs(d.value - 100 * d.ratio[0] / d.ratio[1]) < 1e-5);
@@ -148,10 +143,6 @@ assert.equal(get("paymentSize").lines.length,4);
 assert.equal(get("poverty").lines[1].url.includes("SI.POV.LMIC"),true);
 assert.ok(get("institutePapers").lines.every(l => l.url.includes("institutions.id:") &&
   l.data.at(-1).provisional === get("institutePapers").data.at(-1).provisional));
-for (const id of ["crime","iitPatents"]) {
-  assert.ok(get(id).data.every(d => d.url.includes(".pdf")));
-  assert.equal(get(id).state,"archive");
-}
 const countries = get("aiCountries");
 assert.equal(countries.lines.map(l => l.name).join(), "India,China,United States");
 assert.ok(countries.allLines.length >= 147);

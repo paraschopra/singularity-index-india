@@ -1,4 +1,4 @@
-"""Refresh aggregate work charts separately from the main indicator feeds."""
+"""Update the two hiring comparisons from Naukri JobSpeak reports."""
 import copy
 import io
 import json
@@ -14,13 +14,10 @@ from refresh import Feeds, SITE, TODAY, read_js
 OUTPUT = SITE / "job-data.js"
 PREFIX = "window.JOB_DATA = "
 NAUKRI = "https://www.infoedge.in/InvestorRelations/NaukriJobSpeak/"
-EPFO = "https://www.epfo.gov.in/data-hub/"
-PLFS = "https://microdata.gov.in/NADA/index.php/api/catalog/search?sk=PLFS&ps=100"
 MEASURES = ("junior", "senior", "ai", "it", "bpo", "all")
-CELLS = ("young_H", "older_H", "young_L", "older_L")
 
 
-def validate(source, rows):
+def validate(rows):
     previous = None
     if len(rows) < 5:
         raise ValueError("Not enough data")
@@ -28,29 +25,18 @@ def validate(source, rows):
         period = date.fromisoformat(key + "-01")
         index = period.year * 12 + period.month
         # November 2026 was a pooled festival report. It cannot be a monthly observation.
-        if source == "naukri" and key == "2026-11":
+        if key == "2026-11":
             raise ValueError("Combined period on monthly axis")
-        interval = 3 if source == "old" else 1
-        if source == "naukri" and key == "2026-12":
-            interval = 2
+        interval = 2 if key == "2026-12" else 1
         if previous is not None and index - previous != interval:
             raise ValueError("Missing period")
         previous = index
-        if source == "naukri":
-            for field in MEASURES:
-                # Only one isolated AI reading predates the continuous run.
-                if field == "ai" and key < "2024-08" and key != "2024-06":
-                    continue
-                if not math.isfinite(row[field]) or not -100 <= row[field] <= 500:
-                    raise ValueError("Implausible JobSpeak growth")
-        elif source == "epfo":
-            groups = [row[x] for x in ("18–21", "22–25", "29+")]
-            if min(groups) <= 0 or sum(groups) >= row["total"]:
-                raise ValueError("Invalid EPFO counts")
-        else:
-            for field in CELLS:
-                if not 0 < row[field] < 100 or row["n_" + field] < 100:
-                    raise ValueError("Small or invalid survey cell")
+        for field in MEASURES:
+            # Only one isolated AI reading predates the continuous run.
+            if field == "ai" and key < "2024-08" and key != "2024-06":
+                continue
+            if not math.isfinite(row[field]) or not -100 <= row[field] <= 500:
+                raise ValueError("Implausible JobSpeak growth")
 
 
 def read_percent(text):
@@ -162,7 +148,7 @@ def check_naukri(record, feeds):
                 payload = response.read(12_000_000)
             values = parse_report(payload, period)
             record["rows"][period] = values
-            validate("naukri", record["rows"])
+            validate(record["rows"])
         except Exception:
             record["rows"].pop(period, None)
             record["pending"] = period
@@ -171,53 +157,25 @@ def check_naukri(record, feeds):
     return "updated" if record["latestReport"] != last else "unchanged"
 
 
-def check_epfo(feeds):
-    html = feeds.fetch(EPFO)
-    # Check the file rather than the tile date. One October 2025 tile links to February 2021.
-    names = re.findall(r'href="[^"]+/([a-zA-Z]+)-(20[0-9]{2})[.]pdf"', html, re.I)
-    releases = [(int(year), list(month_name).index(month.title()))
-                for month, year in names if month.title() in month_name]
-    if (2025, 9) not in releases:
-        raise ValueError("Unknown EPFO archive format")
-    return "review" if max(releases) > (2025, 9) else "paused"
-
-
-def check_survey(feeds):
-    rows = json.loads(feeds.fetch(PLFS))["result"]["rows"]
-    monthly = [r for r in rows if "monthly" in r["title"].lower() and "plfs" in r["title"].lower()]
-    if not any(str(r["id"]) == "291" for r in monthly):
-        raise ValueError("Monthly PLFS catalogue unavailable")
-    return "review" if any(int(r["id"]) > 291 for r in monthly) else "archive"
-
-
 def refresh_jobs(path=OUTPUT, today=TODAY, feeds=None):
     feeds = feeds or Feeds(today, seconds=155)
-    data = read_js(path, PREFIX)
-    for key, saved in data.items():
-        validate(key, saved["rows"])
-        if key == "old":
-            continue  # The quarterly design ended. A new survey cannot extend this series.
-        record = copy.deepcopy(saved)
-        record.pop("pending", None)
-        try:
-            if key == "naukri":
-                state = check_naukri(record, feeds)
-            elif key == "epfo":
-                state = check_epfo(feeds)
-            else:
-                state = check_survey(feeds)
-            validate(key, record["rows"])
-            if record["rows"] != saved["rows"]:
-                record["changed"] = str(today)
-            record.update(checked=str(today), state=state)
-            data[key] = record
-            if state == "review":
-                print(f"::warning::{key} has a release awaiting verification. Saved values retained.")
-        except Exception as exc:
-            saved["state"] = "failed"
-            print(f"::warning::{key} unavailable ({type(exc).__name__}). Retrying next week.")
+    saved = read_js(path, PREFIX)["naukri"]
+    validate(saved["rows"])
+    record = copy.deepcopy(saved)
+    record.pop("pending", None)
+    try:
+        state = check_naukri(record, feeds)
+        validate(record["rows"])
+        if record["rows"] != saved["rows"]:
+            record["changed"] = str(today)
+        record.update(checked=str(today), state=state)
+        if state == "review":
+            print("::warning::Naukri has a release awaiting verification. Saved values retained.")
+    except Exception as exc:
+        record = dict(saved, state="failed")
+        print(f"::warning::Naukri unavailable ({type(exc).__name__}). Retrying next week.")
     tmp = path.with_suffix(".tmp")
-    tmp.write_text(PREFIX + json.dumps(data, ensure_ascii=False, indent=2, sort_keys=True) + ";\n")
+    tmp.write_text(PREFIX + json.dumps({"naukri": record}, ensure_ascii=False, indent=2, sort_keys=True) + ";\n")
     tmp.replace(path)
 
 

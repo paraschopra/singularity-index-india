@@ -8,18 +8,12 @@ const providers = {
     "Table 32 of the 2025–26 S&T Indicators compiles patent office figures by fiscal year ending in March. The table groups the remaining states and union territories together."],
   shodh: ["Shodhganga · INFLIBNET", "https://shodhganga.inflibnet.ac.in/handle/10603/398655/",
     "The doctoral thesis repository reports the year of completion separately from the upload date. Only records with a completion year are counted."],
-  iitm: ["IIT Madras annual reports", "https://www.iitm.ac.in/annual-reports",
-    "The institute reports intellectual property filings by category for each financial year ending in March. The data table links to each report."],
-  ncrb: ["National Crime Records Bureau", "https://www.ncrb.mha.gov.in/uploads/files/TABLE119.pdf",
-    "Crime in India, Table 1.1. The denominator is the projected mid-year population. Reporting and enforcement practices influence how many cases police register."],
   github: ["GitHub Innovation Graph", "https://github.com/github/innovationgraph/blob/main/docs/datasheet.md",
     "GitHub covers public activity. It withholds activity figures below 100 developers. The same person can contribute to multiple topics or languages."],
   diffusion: ["Microsoft AI Economy Institute", "https://github.com/microsoft/ai-diffusion-report",
     "Microsoft adjusts aggregated usage signals for device mix, internet access and population. Some activity inside other applications or on local models may be missed. The estimates can be revised."],
   dst: ["DST · NSTMIS", "https://www.nstmis-dst.org/RegularPublication.aspx",
     "India’s Department of Science and Technology publishes fiscal-year figures ending in March. Dashed segments are the department’s estimates based on growth trends across sectors. Revisions to GDP can also change the ratio."],
-  yougov: ["YouGov", "https://yougov.com/reports/55100-india-websearch-ai-report-2026",
-    "India Web Search and AI Report 2026, pp. 9–10 and 26. Online fieldwork ran from 21 April to 29 May 2026. The India sample comprised 1,004 adults, weighted for urban India. More than 950 respondents who looked for information online at least weekly answered this question."],
   statcounter: ["Statcounter Global Stats", "https://gs.statcounter.com/search-vs-social-vs-ai-chatbot-market-share/all/india",
     "Statcounter classifies incoming traffic on participating websites by referral source. Answering a question without a click generates no referral. Search engines can include AI features. Tracking changes and the mix of participating sites also affect the series."],
   openalex: ["OpenAlex", "https://openalex.org/subfields/1702",
@@ -223,50 +217,7 @@ function entry([id, title, section, source, ref, unit, note]) {
     step: record?.step, checked: record?.checked, changed: record?.changed};
 }
 
-// A cross-sectional survey has categories, not monthly observations.
-const searchSurvey = {
-  id:"aiSearch", title:"AI vs traditional search", section:"Society", provider:"yougov",
-  scope:{group:"india", label:"Urban India · Online searchers",
-    detail:"Respondents could select several tools. The same person may use both. These percentages describe people, not shares of queries or market share."},
-  note:"Which tools did people use to find information in the past 30 days? YouGov asked adults who search online at least weekly. These four options are a selection from the survey.",
-  survey:true, state:"archive", url:providers.yougov[1], unit:"%", checked:"2026-12-21", changed:"2026-12-21",
-  data:[["Search engines",65],["AI assistants",57],["Social media",49],["Video platforms",48]]
-    .map(([name,value]) => ({period:"2026-05",label:"Apr–May 2026",name,value,
-      note:"YouGov survey, urban India, weekly online searchers, n > 950, multiple answers allowed"}))
-};
-
-// Fixed readings transcribed from reporting tables. Keep a page link for each observation.
-const archiveDate = "2026-12-23";
-const patentArchive = {
-  id:"iitPatents", title:"IIT Madras patent filings", section:"Research", provider:"iitm", unit:"Applications",
-  url:providers.iitm[1], step:12, checked:archiveDate, changed:archiveDate, state:"archive",
-  scope:{group:"linked",label:"IIT Madras · Indian filings",
-    detail:"The applicant is IIT Madras. The institute may collaborate with researchers elsewhere."},
-  note:"Indian patent applications filed by IIT Madras. The count excludes PCT and international filings, other forms of intellectual property and grants on earlier applications.",
-  data:[
-    [2022,144,"Annual%20Reports/Annual-Report-2021-2022-Final.pdf",393],
-    [2023,163,"Annual%20Reports/IITMadras-Annual-Report-22-23.pdf",392],
-    [2024,293,"Annual%20Reports/Annual%20Report%202023-20224_Final_Printing.pdf",519],
-    [2025,298,"Others/Annual%20Report%202024-25%20final%20upload.pdf",384],
-    [2026,352,"Annual%20Reports/IITM_Annual_Report_2025-2026__WEB.pdf",739]
-  ].map(([year,value,path,page]) => ({period:year+"-03",value,url:"https://www.iitm.ac.in/sites/default/files/"+path+"#page="+page}))
-};
-
-const crimeArchive = {
-  id:"crime", title:"Registered crime rate", section:"Society", provider:"ncrb", unit:"Per 100,000 people",
-  url:providers.ncrb[1], step:12, checked:archiveDate, changed:archiveDate, state:"archive",
-  scope:{group:"india",label:"India · Police registrations",
-    detail:"These figures count first information reports (FIRs) under the main criminal code and special and local laws. Unreported crimes are missing."},
-  note:"Cases registered per 100,000 residents. Enforcement of COVID restrictions affected 2020. The Bharatiya Nyaya Sanhita replaced the Indian Penal Code in July 2024, changing the offences recorded.",
-  data:[383.5,385.5,487.8,445.9,422.2,448.3,418.9].map((value, i) => ({period:(2018+i)+"-12",value,
-    url:i < 3 ? "https://www.ncrb.mha.gov.in/uploads/2022/July/11/custom/crime-in-india/Table-1-1_4-2020.pdf" :
-      i === 3 ? "https://www.ncrb.mha.gov.in/uploads/files/TABLE11.pdf" : providers.ncrb[1]}))
-};
-
 const registry = window.INDICATORS.map(entry);
-registry.splice(registry.findIndex(item => item.id === "iitTheses"), 0, patentArchive);
-registry.splice(registry.findIndex(item => item.id === "poverty") + 1, 0, crimeArchive);
-registry.splice(registry.findIndex(item => item.id === "searchReferrals"), 0, searchSurvey);
 registry.splice(registry.findIndex(item => item.section === "Work"), 0, ...jobCharts.map(makeComparison));
 const catalog = registry.filter(item => item.data.length);
 const byId = new Map(catalog.map(item => [item.id, item]));

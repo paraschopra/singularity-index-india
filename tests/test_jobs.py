@@ -14,21 +14,18 @@ class JobChecks(unittest.TestCase):
         self.feeds = Mock(today=date(2027, 1, 21))
 
     def test_stored_data(self):
-        for source, record in self.data.items():
-            jobs.validate(source, record["rows"])
+        self.assertEqual(set(self.data), {"naukri"})
+        jobs.validate(self.data["naukri"]["rows"])
         self.assertEqual(self.data["naukri"]["combined"]["junior"], -.5)
         self.assertNotIn("2026-11", self.data["naukri"]["rows"])
-        self.assertEqual(max(self.data["old"]["rows"]), "2024-06")
-        self.assertEqual(min(self.data["new"]["rows"]), "2025-04")
-        self.assertIn("2025-07", self.data["epfo"]["rows"])
 
     def test_signed_rates_and_known_gap(self):
         rows = {k:v for k,v in self.data["naukri"]["rows"].items() if k <= "2026-10"}
         rows["2026-12"] = dict(rows["2026-10"], junior=0, senior=-1)
-        jobs.validate("naukri", rows)
+        jobs.validate(rows)
         rows["2026-11"] = rows["2026-12"]
         with self.assertRaises(ValueError):
-            jobs.validate("naukri", rows)
+            jobs.validate(rows)
 
     def test_reject_bad_growth(self):
         levels = " ".join(map(str, range(100,113)))
@@ -48,12 +45,23 @@ class JobChecks(unittest.TestCase):
             self.assertEqual(jobs.check_naukri(report, self.feeds), "updated")
             self.assertIn("2026-12", report["rows"])
 
-    def test_misdated_epfo_tile_uses_document_date(self):
-        self.feeds.fetch.return_value = ('<a href="/x/September-2025.pdf">'
-                                         '<a href="/x/February-2021.pdf">October 2025</a>')
-        self.assertEqual(jobs.check_epfo(self.feeds), "paused")
-        self.feeds.fetch.return_value += '<a href="/x/January-2027.pdf">'
-        self.assertEqual(jobs.check_epfo(self.feeds), "review")
+    def test_weekly_run_appends_validated_report(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "test.js"
+            record = self.data["naukri"]
+            record["latestReport"] = "2026-11"
+            record["rows"] = {k:v for k,v in record["rows"].items() if k <= "2026-10"}
+            path.write_text(jobs.PREFIX + json.dumps(self.data))
+            self.feeds.fetch.return_value = '<a href="/pdfs/News_Events_pdfs/Naukri-Jobspeak-December-2026.pdf">'
+            new = dict(record["rows"]["2026-10"], junior=4, ai=8)
+            with patch("jobs.urlopen"), patch("jobs.parse_report", return_value=new):
+                jobs.refresh_jobs(path, self.feeds.today, self.feeds)
+            updated = jobs.read_js(path, jobs.PREFIX)["naukri"]
+            self.assertEqual(updated["state"], "updated")
+            self.assertEqual(updated["latestReport"], "2026-12")
+            self.assertEqual(updated["rows"]["2026-12"], new)
+            self.assertEqual(updated["changed"], str(self.feeds.today))
+            self.assertEqual(updated["combined"], record["combined"])
 
     def test_unavailable_sources_keep_last_success(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -63,7 +71,4 @@ class JobChecks(unittest.TestCase):
             with patch("builtins.print"):
                 jobs.refresh_jobs(path, self.feeds.today, self.feeds)
             after = jobs.read_js(path, jobs.PREFIX)
-            for key in ("naukri", "epfo", "new"):
-                self.assertEqual(after[key]["state"], "failed")
-                self.assertEqual(after[key]["checked"], self.data[key]["checked"])
-                self.assertEqual(after[key]["rows"], self.data[key]["rows"])
+            self.assertEqual(after, {"naukri": dict(self.data["naukri"], state="failed")})

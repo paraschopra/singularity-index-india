@@ -10,23 +10,19 @@ let opener = null;
 const dateLabel = date => new Date(date + "T12:00:00").toLocaleDateString("en-GB",
   {day: "numeric", month: "short", year: "numeric"});
 const icon = name => `<svg aria-hidden="true"><use href="#${name}"/></svg>`;
-const statusLabels = {archive:"Historical", paused:"Publication paused", review:"Pending review", failed: "Saved data", overdue: "Overdue", unchanged: "No new data", updated: "Updated"};
+const statusLabels = {review:"Pending review", failed: "Saved data", overdue: "Overdue", unchanged: "No new data", updated: "Updated"};
 const needsNote = item => ["failed","overdue","review"].includes(item.state);
 const statusOf = item => statusLabels[item.state];
 
 function freshness(item) {
-  if (item.survey) return '<p class="freshness">One survey, fielded April–May 2026. This comparison stays fixed until another comparable survey is available.</p>';
-  if (item.state === "archive" && !item.feed) return `<p class="freshness">Historical series · Manually checked ${dateLabel(item.checked)}</p>`;
   if (item.feed) {
     const text = {
-      archive: "Historical comparison. We keep different survey designs separate.",
-      paused: "EPFO paused this payroll series after July 2025.",
       review: "A newer release needs verification. We kept the previous figures.",
       failed: "The release check failed. We’ll try again next week.",
       updated: "A new monthly report was added.",
       unchanged: "No additional monthly report was available."
     };
-    return `<p class="freshness">${text[item.state]}<br>${item.feed === "old" ? "Series archived" : "Last successful source check"} ${dateLabel(item.checked)}</p>`;
+    return `<p class="freshness">${text[item.state]}<br>Last successful source check ${dateLabel(item.checked)}</p>`;
   }
   const description = {
     failed: "The last check failed. We kept the saved readings and will try again next week.",
@@ -37,7 +33,7 @@ function freshness(item) {
   return `<p class="freshness">${description[item.state]}<br>Last successful check ${dateLabel(item.checked)} · Last recorded change ${dateLabel(item.changed)}</p>`;
 }
 
-const periodOf = item => item.survey ? "Apr–May 2026" : periodName(item.data.at(-1).period, item.step) + (item.data.at(-1).estimated ? " est." : item.data.at(-1).provisional ? " provisional" : "");
+const periodOf = item => periodName(item.data.at(-1).period, item.step) + (item.data.at(-1).estimated ? " est." : item.data.at(-1).provisional ? " provisional" : "");
 
 $("#checked").innerHTML = `Checked ${dateLabel(snapshot.checked)}`;
 const pendingCount = catalog.filter(item => item.feed && needsNote(item)).length + snapshot.failed.length;
@@ -47,28 +43,13 @@ if (pendingCount) {
 }
 
 function comparisonRows(item) {
-  if (item.allLines) {
-    return item.allLines.flatMap(line => line.data.map(d => ({...d, name:line.name, url:line.url})))
-      .sort((a,b) => b.period.localeCompare(a.period));
-  }
-  const rows = [];
-  for (const line of item.lines) {
-    for (const {period, value} of line.data) {
-      const source = item.record.rows[period];
-      const sample = item.feed === "old" ? source["n_" + line.key] : "";
-      rows.push({period, value: Number(value.toFixed(6)), name:line.name, unit:item.unit, sample,
-        denominator:source.total || "", note:item.feed === "new" ? "Trailing three-month mean" :
-          item.provider === "epfo" && period >= "2025-04" ? "Provisional" : ""});
-    }
-    if (item.feed === "new") {
-      for (const [period,row] of Object.entries(item.record.rows)) {
-        rows.push({period, value:row[line.key], name:line.name, unit:item.unit, sample:row["n_"+line.key], note:"Monthly estimate"});
-      }
-    }
-    if (item.provider === "naukri") {
-      const combined = item.record.combined;
+  const rows = (item.allLines || item.lines).flatMap(line =>
+    line.data.map(d => ({...d, name:line.name, url:line.url})));
+  if (item.provider === "naukri") {
+    const combined = item.record.combined;
+    for (const line of item.lines) {
       rows.push({period:"2026-11", label:combined.period, value:combined[line.key], name:line.name,
-        unit:item.unit, note:"Two months pooled, compared with Oct–Nov 2025", url:combined.url});
+        note:"Two months pooled, compared with Oct–Nov 2025", url:combined.url});
     }
   }
   return rows.sort((a,b) => b.period.localeCompare(a.period));
@@ -87,12 +68,12 @@ function rowNote(row) {
 }
 
 function download(items, name) {
-  const rows = [["Indicator","Coverage","Geographic basis","Reporting period","Period ending month","Value","Unit","Source","URL","Last successful check","Last change","Status","Series","All new EPF subscribers","Survey cell n","Notes"]];
+  const rows = [["Indicator","Coverage","Geographic basis","Reporting period","Period ending month","Value","Unit","Source","URL","Last successful check","Last change","Status","Series","Notes"]];
   for (const item of items) {
     for (const row of item.lines ? comparisonRows(item) : item.data) {
       rows.push([item.title, coverageTypes[item.scope.group], item.scope.label, row.label || periodName(row.period, row.months || item.step),
         row.provisional || item.id === "poverty" ? "" : row.period, row.value, item.unit, providers[item.provider][0], row.url || item.url, item.checked,
-        item.changed, statusOf(item),row.name || "",row.denominator || "",row.sample || "", rowNote(row) || (item.provider === "payments" ? "Measure of India, CC BY 4.0" : item.provider === "shodh" ? "Repository coverage may be incomplete" : "")]);
+        item.changed, statusOf(item),row.name || "",rowNote(row) || (item.provider === "payments" ? "Measure of India, CC BY 4.0" : item.provider === "shodh" ? "Repository coverage may be incomplete" : "")]);
     }
   }
   const csv = rows.map(row => row.map(v => '"' + String(v).replaceAll('"', '""') + '"').join(",")).join("\r\n");
@@ -129,8 +110,7 @@ $("#range").onclick = event => {
 };
 
 function comparisonReading(item) {
-  const measure = item.measure || (item.unit === "YoY %" ? "YoY growth" : item.unit === "Subscribers" ? "New registrations" :
-    item.provider === "epfo" ? "Share of registrations" : "Share of age group");
+  const measure = item.measure || "YoY growth";
   return `<div class="job-reading${comparisonDefaults[item.id] ? " area-reading" : ""}">
     <div>${measure}<span>${periodOf(item)}</span></div>
     <div class="job-legend">${item.lines.map(line => `<span style="color:${line.color}">
@@ -139,7 +119,6 @@ function comparisonReading(item) {
 }
 
 function reading(item) {
-  if (item.survey) return '<div class="survey-heading">Used in the past 30 days <span>Apr–May 2026</span></div>';
   if (item.provider === "statcounter") {
     const ratio = formatValue(item.data.at(-1).value,item.unit);
     return `<div class="reading"><span class="value">${ratio}</span><span class="ratio-unit">chatbot clicks per<br>10,000 search clicks</span><span class="period">${periodOf(item)}</span></div>`;
@@ -160,7 +139,6 @@ function drawCards() {
 }
 
 function description(item) {
-  if (item.survey) return `<p>${item.note}</p><p class="scope-detail">${item.scope.detail}</p><div class="preview-source">YouGov · April–May 2026</div>`;
   const cadence = item.id === "poverty" ? "Survey years" : item.provider === "diffusion" ? "Half-yearly, then quarterly" : {1:"Monthly", 3:"Quarterly", 12:"Annual"}[item.step];
   return `<p>${item.note}</p>
     <p class="scope-detail">${item.scope.detail}</p>
@@ -207,15 +185,13 @@ function card(item, section) {
   const noteId = (section === "AI impact" ? "impact-note-" : "note-") + item.id;
   const warning = item.state === "failed" ? "last successful check " + dateLabel(item.checked) :
     item.state === "review" ? "new release to verify" : "awaiting a newer period";
-  const caption = item.survey ? "YouGov · Multiple answers allowed" : section === "AI impact" ? impactCaption(item) : "";
-  let footer = caption;
-  if (item.feed) footer = item.provider === "naukri" ? "Oct–Nov 2026 pooled result in details" :
-    item.provider === "epfo" ? "Paused · Apr–Jul 2025 provisional" : "Historical · separate survey design";
+  let footer = section === "AI impact" ? impactCaption(item) : "";
+  if (item.feed) footer = "Oct–Nov 2026 pooled result in details";
   if (item.id === "exportVolume") footer = "Volume index · 2015 = 100";
   if (item.id === "exportsReal") footer = "Constant 2015 US dollars";
   if (item.id === "statePatents") footer = "Open to compare other states";
   if (item.id === "aiCountries") footer = "Open to compare other economies";
-  const accessibleValue = item.survey ? item.data.map(row => row.name+" "+row.value+"%").join(", ") : item.lines ? item.lines.map(line => line.name + " " + formatValue(line.data.at(-1).value,item.unit)).join(", ") : formatValue(item.data.at(-1).value,item.unit);
+  const accessibleValue = item.lines ? item.lines.map(line => line.name + " " + formatValue(line.data.at(-1).value,item.unit)).join(", ") : formatValue(item.data.at(-1).value,item.unit);
   return `<article class="indicator" data-chart="${item.id}">
     <h3>${item.title} ${icon("arrow")}</h3>
     <button class="scope" data-scope="${item.scope.group}" aria-controls="${noteId}" aria-expanded="false" aria-label="About ${item.title}. ${label}">
@@ -424,12 +400,10 @@ function sourceList() {
 
 function comparisonTable(item) {
   const rows = comparisonRows(item);
-  const extra = item.provider === "epfo" ? "All ages" : item.provider === "exposure" ? "Sample n" : "";
   return `<details><summary>Data table (${rows.length} observations)</summary>
-    ${extra === "Sample n" ? "<p class='context'>Sample n counts surveyed workers in each cell. Estimates use survey weights and the full urban age group as denominator. Three-month means have no single sample size.</p>" : ""}
-    <table class="job-table"><thead><tr><th>Period</th><th>Group</th><th>${item.unit}</th>${extra ? `<th>${extra}</th>` : ""}</tr></thead>
+    <table class="job-table"><thead><tr><th>Period</th><th>Group</th><th>${item.unit}</th></tr></thead>
     <tbody>${rows.map(row => `<tr><td>${row.label || periodName(row.period,row.months || item.step)}${rowNote(row) ? `<small>${rowNote(row)}</small>` : ""}</td>
-      <td>${row.url ? `<a href="${row.url}">${row.name}</a>` : row.name}</td><td>${number(row.value,item.unit === "INR" ? 2 : 4)}</td>${extra ? `<td>${row.denominator || row.sample ? number(row.denominator || row.sample) : "—"}</td>` : ""}</tr>`).join("")}</tbody></table>
+      <td>${row.url ? `<a href="${row.url}">${row.name}</a>` : row.name}</td><td>${number(row.value,item.unit === "INR" ? 2 : 4)}</td></tr>`).join("")}</tbody></table>
   </details>`;
 }
 
@@ -441,10 +415,9 @@ function relatedContext(item) {
   if (item.id === "upi" || item.id === "upiTicket") return '<p class="context">Compare <a href="#upiSplit">transfers and merchant payments</a>, their <a href="#upiMeans">average sizes</a> and <a href="#paymentSize">UPI with cards and wallets</a>. Revisions can differ across sources.</p>';
   if (item.id === "itComparison") return '<p class="context">See the raw <a href="#staff">workforce</a>, <a href="#itSales">revenue</a> and <a href="#revenue">revenue per employee</a>. All three lines share company data and each equals 100 in FY2023.</p>';
   if (item.id === "poverty") return '<p class="context">The World Bank labels survey rounds by their starting year. The 2023 point covers 2023–24. Both <a href="https://data.worldbank.org/indicator/SI.POV.DDAY?locations=IN">$3.00</a> and <a href="https://data.worldbank.org/indicator/SI.POV.LMIC?locations=IN">$4.20</a> are international poverty lines.</p>';
-  if (item.id === "institutePapers") return `<p class="context">OpenAlex queries · ${item.allLines.map(l => `<a href="${l.url}">${l.name}</a>`).join(" · ")}. See also IIT Madras <a href="#iitPatents">patent filings</a> and <a href="#iitTheses">theses</a>.</p>`;
+  if (item.id === "institutePapers") return `<p class="context">OpenAlex queries · ${item.allLines.map(l => `<a href="${l.url}">${l.name}</a>`).join(" · ")}. See also <a href="#iitTheses">IIT Madras theses</a>.</p>`;
   if (item.provider === "payments") return '<p class="context">Compare <a href="#upiSplit">UPI counts</a>, <a href="#upiMeans">UPI averages</a> and <a href="#paymentSize">payment methods</a>. The first two share NPCI data. The third uses RBI figures. <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></p>';
-  if (item.survey) return '<p class="context">See the <a href="https://www.businesstoday.in/technology/artificial-intelligence/story/ai-assistants-close-in-on-search-engines-as-indias-online-discovery-habits-shift-yougov-542181-2026-07-10">published survey results</a> or compare with <a href="#searchReferrals">website referrals</a>, which measure clicks.</p>';
-  if (item.provider === "statcounter") return '<p class="context">The ratio fell sharply in October and November 2026. The source does not establish why or whether chatbot use fell. See <a href="#aiSearch">what people say they use</a>. This ratio adapts <a href="https://gs.statcounter.com/search-vs-social-vs-ai-chatbot-market-share/all/india">Statcounter Global Stats</a> under <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>.</p>';
+  if (item.provider === "statcounter") return '<p class="context">The ratio fell sharply in October and November 2026. The source does not establish why or whether chatbot use fell. This ratio adapts <a href="https://gs.statcounter.com/search-vs-social-vs-ai-chatbot-market-share/all/india">Statcounter Global Stats</a> under <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>.</p>';
   if (item.provider === "openalex" && item.data.at(-1).provisional) {
     const prior = item.data.at(-2);
     return `<p class="context">OpenAlex had indexed these works with a ${item.data.at(-1).period.slice(0,4)} publication date by ${dateLabel(item.checked)}. Records can appear late or carry issue dates later this year. Future years are excluded. The last full year was ${prior.period.slice(0,4)} (${formatValue(prior.value,item.unit)}). ${change({...item,data:item.data.slice(0,-1)})}</p>` + researchLinks(item);
@@ -478,8 +451,6 @@ function dataTable(item) {
     <table class="share-table"><thead><tr><th>Year</th><th>AI with India</th><th>${item.id === "aiGlobal" ? "AI worldwide" : "All with India"}</th><th>Share</th></tr></thead>
     <tbody>${[...item.data].reverse().map(d => `<tr><td>${d.period.slice(0,4)}${d.provisional ? " (prov.)" : ""}</td><td>${number(d.ratio[0])}</td><td>${number(d.ratio[1])}</td><td>${formatValue(d.value,"%")}</td></tr>`).join("")}</tbody></table></details>`;
   if (item.lines) return comparisonTable(item);
-  if (item.survey) return `<details><summary>Survey responses</summary><table><thead><tr><th>Channel</th><th>Used in past 30 days</th></tr></thead>
-    <tbody>${item.data.map(d => `<tr><td>${d.name}</td><td>${d.value}%</td></tr>`).join("")}</tbody></table></details>`;
   if (item.provider === "statcounter") return `<details><summary>Monthly referral data</summary>
     <p class="context">Shares of the three sources combined, rounded by Statcounter. The last column divides chatbot share by search share and multiplies by 10,000.</p>
     <table class="job-table"><thead><tr><th>Month</th><th>Search</th><th>Social</th><th>AI</th><th>Per 10k</th></tr></thead>
@@ -489,7 +460,7 @@ function dataTable(item) {
       <table>
         <thead><tr><th>Period</th><th>${item.unit}</th></tr></thead>
         <tbody>${[...item.data].reverse().map(d =>
-          `<tr><td>${d.url ? `<a href="${d.url}">${periodName(d.period,item.step)}</a>` : periodName(d.period, d.months || item.step)}${d.estimated ? " · Estimate" : d.provisional ? " · Provisional" : ""}</td><td>${number(d.value,6)}</td></tr>`).join("")}</tbody>
+          `<tr><td>${periodName(d.period, d.months || item.step)}${d.estimated ? " · Estimate" : d.provisional ? " · Provisional" : ""}</td><td>${number(d.value,6)}</td></tr>`).join("")}</tbody>
       </table>
     </details>`;
 }
@@ -516,7 +487,6 @@ function details(item) {
     ${item.provider === "naukri" ? jobNotes(item) : ""}
     <p>${item.note}</p>
     ${relatedContext(item)}
-    ${item.feed && item.provider !== "naukri" ? jobNotes(item) : ""}
     <p class="scope-detail">${item.scope.detail}</p>
     <div class="citation">
       <a href="${item.url}">${name} ${icon("arrow")}</a>
