@@ -196,11 +196,15 @@ function plot(container, item, lines) {
     rule(a, bottom, a, bottom + 4, "axis");
     textAt(Math.max(size * 1.25, Math.min(width - size * 1.3, a)), height - 2, year, "middle");
   }
+  const barWidth = d => (right - left) * d.months / (end - start) / lines.length;
+  const pointX = (d, line) => x(centre(d)) + (bars ? (lines.indexOf(line) - (lines.length-1)/2) * barWidth(d) : 0);
   if (bars) {
-    for (const d of values) {
-      const edge = x(monthIndex(d.period));
-      const barWidth = (right - left) * d.months / (end - start);
-      pieces.push(`<rect x="${edge - barWidth * .93}" width="${barWidth * .86}" y="${y(d.value)}" height="${bottom - y(d.value)}" fill="${d.months === 6 ? '#80939d' : '#35586a'}"/>`);
+    for (const line of lines) {
+      for (const d of line.data) {
+        const w = barWidth(d) * .86;
+        const fill = item.lines ? line.color : d.months === 6 ? "#80939d" : "#35586a";
+        pieces.push(`<rect x="${pointX(d,line) - w/2}" width="${w}" y="${y(d.value)}" height="${bottom - y(d.value)}" fill="${fill}"/>`);
+      }
     }
   }
   const interactive = hero || container.classList.contains("expanded");
@@ -243,7 +247,7 @@ function plot(container, item, lines) {
     const state = hero ? byId.get(line.id).state : item.state;
     const color = hero || item.lines ? line.color : "#e5740b";
     const hollow = state !== "updated";
-    pieces.push(`<circle cx="${x(centre(line.data.at(-1)))}" cy="${y(line.data.at(-1).value)}" r="${hero ? 5 : 4.3}" fill="${hollow ? 'var(--paper)' : color}" stroke="${hollow ? color : 'var(--paper)'}" stroke-width="${hollow ? 2 : 1.4}"/>`);
+    pieces.push(`<circle cx="${pointX(line.data.at(-1),line)}" cy="${y(line.data.at(-1).value)}" r="${hero ? 5 : 4.3}" fill="${hollow ? 'var(--paper)' : color}" stroke="${hollow ? color : 'var(--paper)'}" stroke-width="${hollow ? 2 : 1.4}"/>`);
   }
   // Reserve a line of space for each end label, even if series converge.
   if (direct) {
@@ -277,7 +281,7 @@ function plot(container, item, lines) {
     index = Math.max(0, Math.min(values.length - 1, i));
     const at = x(centre(values[index]));
     cursor.innerHTML = `<path class="cross" d="M${at} ${top}V${bottom}"/>` +
-      lines.map(l => `<circle cx="${at}" cy="${y(l.data[index].value)}" r="4" fill="${l.color}" stroke="white"/>`).join("");
+      lines.map(l => `<circle cx="${pointX(l.data[index],l)}" cy="${y(l.data[index].value)}" r="4" fill="${l.color}" stroke="white"/>`).join("");
     tip.innerHTML = `<strong>${periodName(values[index].period, values[index].months || step)}${values[index].estimated ? " · Estimate" : values[index].provisional ? " · Provisional" : ""}</strong>` +
       lines.map(l => `<div>${hero || item.lines ? l.name : ""} <b>${formatValue(l.data[index].value, unit, true)}</b></div>`).join("");
     if (item?.provider === "statcounter") {

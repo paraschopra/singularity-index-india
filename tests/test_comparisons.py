@@ -92,3 +92,26 @@ class ComparisonTests(unittest.TestCase):
         for bad in ('of 120', 'dateaccessioned'):
             with self.assertRaises(ValueError):
                 research.thesis_counts(html.replace('of 117' if ' ' in bad else 'dateIssued', bad))
+
+    def test_country_data_and_fallback(self):
+        import base64
+        import json
+        feeds = refresh.Feeds(date(2026, 12, 23))
+        filename = "AI_Diffusion_Q22026_Update.csv"
+        source = ("Economy,H1 2025 AI Diffusion,H2 2025 AI Diffusion,Q1 2026 AI Diffusion,Q2 2026 AI Diffusion\n"
+                  "India,14.2%,15.7%,17.6%,18.5%\nChina,15.4%,16.3%,16.4%,17.5%\n"
+                  "United States,26.3%,28.3%,31.3%,33.0%\nTŸrkiye,13.4%,14.6%,17.4%,18.9%\n")
+        feeds.fetch = Mock(side_effect=[json.dumps([{"name": filename}]), TimeoutError(),
+                                        json.dumps({"name": filename, "encoding": "base64",
+                                                    "content": base64.b64encode(source.encode()).decode()})])
+        points, meta = refresh.comparison_data(feeds, indicator('aiCountries'), {}, feeds.today)
+        self.assertEqual(points, dict(feeds.diffusion()))
+        self.assertEqual(meta["names"], ["India", "China", "Türkiye", "United States"])
+        self.assertEqual(meta['peers'][0]['2026-06'], 17.5)
+        self.assertEqual(feeds.fetch.call_count, 3)
+
+    def test_currency_base_year(self):
+        feeds = refresh.Feeds(date(2026, 12, 23))
+        feeds.fetch = Mock(return_value='[{},[{"indicator":{"value":"constant 2020 US$"}}]]')
+        with self.assertRaisesRegex(ValueError, "measurement basis"):
+            list(feeds.bank("NE.EXP.GNFS.KD"))

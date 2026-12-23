@@ -152,4 +152,13 @@ for (const id of ["crime","iitPatents"]) {
   assert.ok(get(id).data.every(d => d.url.includes(".pdf")));
   assert.equal(get(id).state,"archive");
 }
+const countries = get("aiCountries");
+assert.equal(countries.lines.map(l => l.name).join(), "India,China,United States");
+assert.ok(countries.allLines.length >= 147);
+assert.ok(countries.allLines.some(l => l.name === "Türkiye"));
+assert.equal(countries.scope.group,"world");
+assert.equal(countries.data.slice(0,4).map(d=>d.months).join(), "6,6,3,3");
+assert.equal(countries.lines[0].name, "India");
+assert.equal(countries.lines[0].data[0].period,"2025-06");
+assert.equal(get("poverty").state === "overdue",false);
 console.log("Chart checks passed.");

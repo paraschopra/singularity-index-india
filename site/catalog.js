@@ -71,6 +71,8 @@ function coverageFor(id, source, ref) {
       return india("Developers in India",
         "GitHub estimates each developer’s location from their most frequent daily IP location. The project can be based anywhere.");
     case "diffusion":
+      if (id === "aiCountries") return world("India and other economies",
+        "Each bar uses that economy’s working-age population. Compare the same reporting periods. The estimates depend on device use, connectivity and the tools Microsoft can observe.");
       return india("India · Working-age population",
         "Usage estimates do not measure time spent, productivity or jobs displaced. Bar widths reflect the length of the reporting period.");
     case "dst":
@@ -140,7 +142,12 @@ function coverageFor(id, source, ref) {
 }
 
 
+const comparisonDefaults = {
+  statePatents:["Tamil Nadu","Karnataka","Maharashtra"],
+  aiCountries:["India","China","United States"]
+};
 const comparisonMeasures = {
+  aiCountries:"Working-age population",
   statePatents:"Applications", institutePapers:"Articles", itComparison:"FY2023 = 100",
   upiSplit:"Transactions", upiMeans:"Mean payment", paymentSize:"Mean payment",
   poverty:"Population below each line"
@@ -209,7 +216,7 @@ function entry([id, title, section, source, ref, unit, note]) {
     const allLines = record.names.map((name, i) => ({
       name, url:links?.[i], data:data.map(d => ({...d, value:columns[i][d.period]}))
     }));
-    const names = id === "statePatents" ? ["Tamil Nadu", "Karnataka", "Maharashtra"] : record.names;
+    const names = comparisonDefaults[id] || record.names;
     Object.assign(comparison, {measure:comparisonMeasures[id], allLines, lines:selectedLines(allLines, names)});
   }
   return {id, title, section, provider, scope, unit, note, url, data, state, ...comparison,

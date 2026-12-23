@@ -1,4 +1,5 @@
 """Update the static dashboard one indicator at a time, retaining the previous values on failure."""
+import base64
 import csv
 import io
 import json
@@ -236,7 +237,8 @@ class Feeds:
         if count != expected:
             raise ValueError("Incomplete PLFS response")
 
-    def diffusion(self):
+    @cache
+    def diffusion_data(self):
         # Microsoft's releases contain two half-years followed by calendar quarters.
         base = "microsoft/ai-diffusion-report"
         files = json.loads(self.fetch(DIFFUSION_LIST))
@@ -246,15 +248,23 @@ class Feeds:
             if match:
                 releases.append((match[2], match[1], entry["name"]))
         _, _, name = max(releases)
-        raw = self.fetch(f"https://raw.githubusercontent.com/{base}/main/data/{name}", binary=True)
+        try:
+            raw = self.fetch(f"https://raw.githubusercontent.com/{base}/main/data/{name}", binary=True)
+        except OSError:
+            blob = json.loads(self.fetch(f"{DIFFUSION_LIST}/{name}"))
+            if blob["name"] != name or blob["encoding"] != "base64":
+                raise ValueError("Unexpected diffusion file")
+            raw = base64.b64decode(blob["content"])
         try:
             text = raw.decode("utf-8-sig")
         except UnicodeDecodeError:
             # The Q2 2026 release encodes Türkiye using Mac Roman.
             text = raw.decode("mac_roman")
-        data = csv.DictReader(io.StringIO(text))
-        india, = [row for row in data if row["Economy"] == "India"]
-        for field, value in india.items():
+        return list(csv.DictReader(io.StringIO(text)))
+
+    @staticmethod
+    def diffusion_periods(row):
+        for field, value in row.items():
             match = re.fullmatch(r"([HQ])([1-4]) (20[0-9]{2}) AI Diffusion", field)
             if not match:
                 continue
@@ -263,6 +273,10 @@ class Feeds:
                 raise ValueError("Unexpected AI diffusion interval or unit")
             month = int(part) * (6 if kind == "H" else 3)
             yield f"{year}-{month:02}", float(value[:-1])
+
+    def diffusion(self):
+        india, = [r for r in self.diffusion_data() if r["Economy"] == "India"]
+        yield from self.diffusion_periods(india)
 
     @cache
     def referrals(self):
@@ -290,8 +304,10 @@ class Feeds:
     def bank(self, ref, start="2010"):
         url = f"https://api.worldbank.org/v2/country/IND/indicator/{ref}?format=json&per_page=100"
         payload = json.loads(self.fetch(url))
-        if ref in POVERTY.values() and payload[1][0]["indicator"]["value"].find("2021 PPP") < 0:
-            raise ValueError("Poverty threshold basis changed")
+        fixed_basis = {"SI.POV.DDAY": "$3.00 a day (2021 PPP)", "SI.POV.LMIC": "$4.20 a day (2021 PPP)",
+                       "NE.EXP.GNFS.KD": "constant 2015 US$", "TX.QTY.MRCH.XD.WD": "2015 = 100"}
+        if ref in fixed_basis and fixed_basis[ref] not in payload[1][0]["indicator"]["value"]:
+            raise ValueError("World Bank measurement basis changed")
         for row in payload[1]:
             if row["countryiso3code"] != "IND" or row["indicator"]["id"] != ref:
                 raise ValueError("Unexpected World Bank series")
@@ -299,6 +315,17 @@ class Feeds:
                 yield row["date"] + "-12", row["value"]
 
     def comparison(self, item):
+        if item.key == "aiCountries":
+            groups = {}
+            for row in self.diffusion_data():
+                # The Q2 CSV uses a capital Y with diaeresis for the Turkish ü.
+                name = row["Economy"].replace("TŸrkiye", "Türkiye")
+                if not re.fullmatch(r"[\w .,'()–-]+", name) or name in groups:
+                    raise ValueError("Invalid or duplicate economy")
+                groups[name] = list(self.diffusion_periods(row))
+            if not {"India", "China", "United States"} <= groups.keys():
+                raise ValueError("Missing comparison economies")
+            return {k: groups[k] for k in sorted(groups, key=lambda k: (k != "India", k))}, None
         if item.source == "payments":
             return payments.comparison(self, item.ref)
         if item.source == "statePatents":
@@ -397,7 +424,7 @@ def validate(item, pairs, old, today):
                 continue
         elif start >= today.replace(day=1):
             continue
-        year_end = 3 if item.source in {"it", "firm", "dst", "statePatents"} else 6 if item.source == "aishe" else 12
+        year_end = {"it": 3, "firm": 3, "dst": 3, "statePatents": 3, "aishe": 6}.get(item.source, 12)
         if (item.step == 3 and start.month % 3) or (item.step == 12 and start.month != year_end):
             raise ValueError("Misaligned period")
         month = start.year * 12 + start.month
@@ -430,9 +457,11 @@ def comparison_data(feeds, item, prior, today):
     """Only publish a comparison when all lines cover exactly the same periods."""
     groups, url = feeds.comparison(item)
     names = list(groups)
-    if len(names) < 2 or (prior and set(prior["names"]) != set(names)):
+    if item.source == "statePatents" and prior and set(prior["names"]) != set(names):
+        raise ValueError("State grouping changed")
+    if len(names) < 2 or (prior and not set(prior["names"]).issubset(names)):
         raise ValueError("Comparison groups changed")
-    saved = dict(zip(prior.get("names", []), [prior.get("points", {}), *prior.get("peers", [])]))
+    saved = dict(zip(prior["names"], [prior["points"], *prior["peers"]], strict=True)) if prior else {}
     lines = []
     for name, readings in groups.items():
         old = saved.get(name, {})
@@ -471,7 +500,8 @@ def refresh(path=OUTPUT, today=TODAY, indicators=INDICATORS, feeds=None):
                 pairs = [(k, v) for k, v in old.items() if k < min(latest)] + list(latest.items())
                 points = validate(item, pairs, old, today)
                 metadata = {"url": url}
-            elif item.source in {"payments", "statePatents"} or item.key in {"poverty", "institutePapers", "itComparison"}:
+            elif (item.source in {"payments", "statePatents"}
+                  or item.key in {"poverty", "institutePapers", "itComparison", "aiCountries"}):
                 points, metadata = comparison_data(feeds, item, prior, today)
             else:
                 points = validate(item, feeds.observations(item, old), old, today)
@@ -500,7 +530,7 @@ def refresh(path=OUTPUT, today=TODAY, indicators=INDICATORS, feeds=None):
     if not series:
         raise RuntimeError("No usable data or saved snapshot")
     snapshot = {"checked": str(today), "failed": failed, "unchanged": unchanged, "series": series,
-                "overdue": [k for k, s in series.items() if overdue(max(s["points"]), s["step"], today)]}
+                "overdue": [k for k, s in series.items() if k != "poverty" and overdue(max(s["points"]), s["step"], today)]}
     temp = path.with_suffix(".tmp")
     temp.write_text(PREFIX + json.dumps(snapshot, indent=2, sort_keys=True, allow_nan=False) + ";\n", encoding="utf-8")
     temp.replace(path)

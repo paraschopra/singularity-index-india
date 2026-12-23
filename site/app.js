@@ -131,7 +131,7 @@ $("#range").onclick = event => {
 function comparisonReading(item) {
   const measure = item.measure || (item.unit === "YoY %" ? "YoY growth" : item.unit === "Subscribers" ? "New registrations" :
     item.provider === "epfo" ? "Share of registrations" : "Share of age group");
-  return `<div class="job-reading${item.id === "statePatents" ? " state-reading" : ""}">
+  return `<div class="job-reading${comparisonDefaults[item.id] ? " area-reading" : ""}">
     <div>${measure}<span>${periodOf(item)}</span></div>
     <div class="job-legend">${item.lines.map(line => `<span style="color:${line.color}">
       <i></i>${line.name} <b>${formatValue(line.data.at(-1).value, item.unit)}</b></span>`).join("")}</div>
@@ -208,8 +208,13 @@ function card(item, section) {
   const warning = item.state === "failed" ? "last successful check " + dateLabel(item.checked) :
     item.state === "review" ? "new release to verify" : "awaiting a newer period";
   const caption = item.survey ? "YouGov · Multiple answers allowed" : section === "AI impact" ? impactCaption(item) : "";
-  const footer = item.id === "statePatents" && !needsNote(item) ? "Open to compare other states" : item.feed && !needsNote(item) ? item.provider === "naukri" ? "Oct–Nov 2026 pooled result in details" :
-    item.provider === "epfo" ? "Paused · Apr–Jul 2025 provisional" : "Historical · separate survey design" : caption;
+  let footer = caption;
+  if (item.feed) footer = item.provider === "naukri" ? "Oct–Nov 2026 pooled result in details" :
+    item.provider === "epfo" ? "Paused · Apr–Jul 2025 provisional" : "Historical · separate survey design";
+  if (item.id === "exportVolume") footer = "Volume index · 2015 = 100";
+  if (item.id === "exportsReal") footer = "Constant 2015 US dollars";
+  if (item.id === "statePatents") footer = "Open to compare other states";
+  if (item.id === "aiCountries") footer = "Open to compare other economies";
   const accessibleValue = item.survey ? item.data.map(row => row.name+" "+row.value+"%").join(", ") : item.lines ? item.lines.map(line => line.name + " " + formatValue(line.data.at(-1).value,item.unit)).join(", ") : formatValue(item.data.at(-1).value,item.unit);
   return `<article class="indicator" data-chart="${item.id}">
     <h3>${item.title} ${icon("arrow")}</h3>
@@ -423,12 +428,17 @@ function comparisonTable(item) {
   return `<details><summary>Data table (${rows.length} observations)</summary>
     ${extra === "Sample n" ? "<p class='context'>Sample n counts surveyed workers in each cell. Estimates use survey weights and the full urban age group as denominator. Three-month means have no single sample size.</p>" : ""}
     <table class="job-table"><thead><tr><th>Period</th><th>Group</th><th>${item.unit}</th>${extra ? `<th>${extra}</th>` : ""}</tr></thead>
-    <tbody>${rows.map(row => `<tr><td>${row.label || periodName(row.period,item.step)}${rowNote(row) ? `<small>${rowNote(row)}</small>` : ""}</td>
+    <tbody>${rows.map(row => `<tr><td>${row.label || periodName(row.period,row.months || item.step)}${rowNote(row) ? `<small>${rowNote(row)}</small>` : ""}</td>
       <td>${row.url ? `<a href="${row.url}">${row.name}</a>` : row.name}</td><td>${number(row.value,item.unit === "INR" ? 2 : 4)}</td>${extra ? `<td>${row.denominator || row.sample ? number(row.denominator || row.sample) : "—"}</td>` : ""}</tr>`).join("")}</tbody></table>
   </details>`;
 }
 
 function relatedContext(item) {
+  if (item.id === "aiCountries") return '<p class="context">Compare the same period across economies. Several have identical estimates across all four periods in the Q2 2026 release. The source CSV gives no uncertainty intervals. See <a href="#genAIUse">India’s series</a>.</p>';
+  if (item.id === "genAIUse") return '<p class="context"><a href="#aiCountries">Compare India with other economies</a> using the same Microsoft estimates.</p>';
+  if (["staff","revenue"].includes(item.id)) return '<p class="context"><a href="#itComparison">Compare staffing, revenue and sales per employee</a> on one chart.</p>';
+  if (item.id === "patents") return '<p class="context">The <a href="#statePatents">state breakdown</a> uses fiscal years ending in March. These calendar-year totals overlap with the state data.</p>';
+  if (item.id === "upi" || item.id === "upiTicket") return '<p class="context">Compare <a href="#upiSplit">transfers and merchant payments</a>, their <a href="#upiMeans">average sizes</a> and <a href="#paymentSize">UPI with cards and wallets</a>. Revisions can differ across sources.</p>';
   if (item.id === "itComparison") return '<p class="context">See the raw <a href="#staff">workforce</a>, <a href="#itSales">revenue</a> and <a href="#revenue">revenue per employee</a>. All three lines share company data and each equals 100 in FY2023.</p>';
   if (item.id === "poverty") return '<p class="context">The World Bank labels survey rounds by their starting year. The 2023 point covers 2023–24. Both <a href="https://data.worldbank.org/indicator/SI.POV.DDAY?locations=IN">$3.00</a> and <a href="https://data.worldbank.org/indicator/SI.POV.LMIC?locations=IN">$4.20</a> are international poverty lines.</p>';
   if (item.id === "institutePapers") return `<p class="context">OpenAlex queries · ${item.allLines.map(l => `<a href="${l.url}">${l.name}</a>`).join(" · ")}. See also IIT Madras <a href="#iitPatents">patent filings</a> and <a href="#iitTheses">theses</a>.</p>`;
@@ -484,10 +494,11 @@ function dataTable(item) {
     </details>`;
 }
 
-function stateChooser(item) {
+function areaChooser(item) {
+  const countries = item.id === "aiCountries";
   const options = item.allLines.map(line => line.name);
-  return `<fieldset class="state-picker"><legend>Compare up to three states or territories</legend>
-    ${item.lines.map((line, i) => `<select aria-label="Area ${i+1}">
+  return `<fieldset class="area-picker"><legend>${countries ? "Compare India with up to two economies" : "Compare up to three states or territories"}</legend>
+    ${item.lines.map((line, i) => `<select aria-label="Area ${i+1}" ${countries && i === 0 ? "disabled" : ""}>
       ${i ? '<option value="">None</option>' : ""}
       ${options.map(name => `<option ${line.name === name ? "selected" : ""}>${name}</option>`).join("")}
     </select>`).join("")}
@@ -497,7 +508,7 @@ function stateChooser(item) {
 function details(item) {
   const [name, url, description] = providers[item.provider];
   return `<div class="detail-coverage" data-scope="${item.scope.group}">${item.scope.label}</div>
-    ${item.id === "statePatents" ? stateChooser(item) : ""}
+    ${comparisonDefaults[item.id] ? areaChooser(item) : ""}
     ${reading(item)}
     <div class="plot expanded" data-id="${item.id}" tabindex="0"></div>
     ${estimateNote(item)}
@@ -524,7 +535,7 @@ function drawDetails() {
   const node = $(".expanded");
   if (!node || !dialog.open) return;
   const item = byId.get(node.dataset.id);
-  const picker = $(".state-picker");
+  const picker = $(".area-picker");
   if (!picker) return plot(node, item);
   const selects = [...picker.querySelectorAll("select")];
   const selected = selects.map(s => s.value).filter(Boolean);
@@ -590,7 +601,7 @@ function route() {
   $("#dismiss").focus({preventScroll:true});
   dialog.scrollTop = 0;
   if (item) {
-    if (item.id === "statePatents") $(".state-picker").onchange = drawDetails;
+    if (comparisonDefaults[item.id]) $(".area-picker").onchange = drawDetails;
     $("#csv").onclick = () => download([item], "india-" + item.id);
     drawDetails();
   }
