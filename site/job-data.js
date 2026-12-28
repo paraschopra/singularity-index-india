@@ -1,7 +1,7 @@
 window.JOB_DATA = {
   "naukri": {
     "changed": "2026-12-21",
-    "checked": "2026-12-21",
+    "checked": "2026-12-28",
     "combined": {
       "ai": 20,
       "all": 2,
